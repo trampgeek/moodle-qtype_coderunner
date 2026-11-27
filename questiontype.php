@@ -701,12 +701,27 @@ class qtype_coderunner extends question_type {
         // unique by appending a suitable suffix. This shouldn't happen via
         // question edit form, but could be a spurious import or a question
         // duplication mouse click.
+        //
+        // Asked of the prototype *manager*, which is where a type name's
+        // uniqueness is enforced now (`prototype_repository::name_clash()`), and
+        // not of the CodeRunner 5 prototype questions. Nothing creates those any
+        // more -- `update_question_types()` is gone -- so the old lookup could
+        // only ever answer "free", and it did worse than that: it reached
+        // `prototype_contexts()`, which raises *no system-level question bank
+        // found* on a site that has none, so a spurious import could fail with a
+        // coding exception instead of being given a suffix.
+        //
+        // What the suffix still buys is the installer's conversion: a prototype
+        // question arriving by import becomes a prototype when the installer next
+        // runs, and one whose name is already taken would be suffixed then
+        // instead. Doing it here keeps the name the author sees and the name the
+        // prototype ends up with the same.
         if ($question->isnew && $isprototype && !$isvalidation) {
             $suffix = '';
             $type = $question->coderunnertype;
             while (true) {
                 // Check for the existence of a prototype with this type name and suffix.
-                $row = $this->get_prototype($type . $suffix, $question->context, true);
+                $row = $this->resolve_prototype_id($type . $suffix, $question->context);
                 if ($row === null) {
                     break;
                 }
@@ -779,9 +794,8 @@ class qtype_coderunner extends question_type {
 
     // Load the question options (all the question extension fields and
     // testcases) from the database into the question.
-    // The various fields are initialised from the prototype, then overridden
-    // by any non-null values in the specific question.
-    // As a side effect, the question->prototype field is set to the prototype.
+    // The various fields are initialised by resolving the question's prototype
+    // chain, with its own overrides winning.
     public function get_question_options($question) {
         global $DB;
         parent::get_question_options($question);
@@ -798,7 +812,7 @@ class qtype_coderunner extends question_type {
                 $this->record_own_chain_only($options);
             }
         } else if (!$exporting) {
-            $this->resolve_inherited_fields($question, $options);
+            $this->resolve_inherited_fields($options);
         }
 
         // Add in any testcases.
@@ -819,16 +833,18 @@ class qtype_coderunner extends question_type {
 
     /**
      * Resolve a question's inherited fields where the question object carries
-     * its own options, which is what the authoring form builds.
+     * its own options, which is what the authoring form and the test helpers
+     * build.
      *
-     * The form flattens a question's options onto the question itself, so for
-     * it the two arguments of resolve_inherited_fields() are the same object.
-     * Saying so here, once, is better than every caller knowing it.
+     * Both flatten a question's options onto the question itself rather than
+     * holding an `options` object beside it, so they have nothing to pass as
+     * the argument get_question_options() passes. Saying so here, once, is
+     * better than every caller knowing it.
      *
      * @param object $question a question carrying its own option values.
      */
     public function resolve_settings_in_place($question) {
-        $this->resolve_inherited_fields($question, $question);
+        $this->resolve_inherited_fields($question);
     }
 
     /**
@@ -859,15 +875,13 @@ class qtype_coderunner extends question_type {
      * second implementation of it (decision 1's corollary: one resolution
      * path, not two).
      *
-     * @param object $question the question data.
      * @param object $options the question's options, modified in place.
      */
-    protected function resolve_inherited_fields($question, $options) {
+    protected function resolve_inherited_fields($options) {
         $options->customise = false;
 
         if (empty($options->prototypeid)) {
             $this->record_own_chain_only($options);
-            $question->prototype = null;
             return;
         }
 
@@ -902,7 +916,6 @@ class qtype_coderunner extends question_type {
             // `export_process` set, which skips resolution altogether.
             $options->prototypeunresolved = 1;
             $this->record_own_chain_only($options);
-            $question->prototype = null;
             return;
         }
 
@@ -935,11 +948,6 @@ class qtype_coderunner extends question_type {
         // so each layer is recorded rather than reduced to a single value.
         $options->chainlayers = $this->chain_layers($chain);
         $options->supportfileareas = $repository->file_areas_for($options->prototypeid);
-
-        // Nothing on the attempt path needs the CodeRunner 5 prototype
-        // question any more. The authoring form still sets this for itself,
-        // and stops in M7.
-        $question->prototype = null;
     }
 
     /**
@@ -1128,11 +1136,18 @@ class qtype_coderunner extends question_type {
         $contextids = [];
         if (qtype_coderunner_util::using_mod_qbank()) {
             // Code for Moodle >= 4.6.
+            // A site may have no system-level question bank, and that is not an
+            // error: it simply has no site-wide prototype questions, so there is
+            // one fewer context to search. This used to throw, which was
+            // defensible only while `update_question_types()` guaranteed the
+            // bank existed -- it created one if there was none, as a side
+            // effect of installing the prototype questions there. With that
+            // gone nothing creates it, and the health report would have raised
+            // a coding exception on any site that had never had one.
             $frontpageqbank = question_bank_helper::get_default_open_instance_system_type(get_site());
-            if ($frontpageqbank === null) {
-                throw new coding_exception('prototype_contexts: no system-level question bank found');
+            if ($frontpageqbank !== null) {
+                $contextids[] = $frontpageqbank->context->id;
             }
-            $contextids[] = $frontpageqbank->context->id;
             $course = $context->get_course_context(false);
             if ($course) {
                 $courseid = $course->instanceid;
@@ -1524,9 +1539,10 @@ class qtype_coderunner extends question_type {
         // Two questions are left alone. A legacy prototype question is not a
         // question with a prototype -- it has no overrides document and nothing
         // to inherit -- so deriving would null the very columns that are its
-        // content. And a question with no document at all, which on a migrated
-        // site means only one built by the test helpers, has nothing to derive
-        // from; its row is still the authority. Both keep their columns verbatim.
+        // content. And a question with no document at all has nothing to derive
+        // from, which on a 6.0 site means one the migration task has not swept
+        // yet; its row is still the authority, and the CodeRunner 5 comparison
+        // is still the right way to decide which of its columns are its own.
         $isquestion = $questiontoexport->options->prototypetype == 0;
         $hasdocument = ($questiontoexport->options->overrides ?? '') !== '';
         if ($isquestion && $hasdocument) {

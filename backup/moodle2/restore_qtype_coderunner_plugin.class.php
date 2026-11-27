@@ -524,7 +524,6 @@ class restore_qtype_coderunner_plugin extends restore_qtype_plugin {
         return [
             '/answers',
             '/hints',
-            '/prototype',
             '/options/customise',
             '/options/prototypeid',
             // The prototype's uuid travels in the backup so that a cross-site
@@ -560,9 +559,6 @@ class restore_qtype_coderunner_plugin extends restore_qtype_plugin {
     public static function remove_excluded_question_data(stdClass $questiondata, array $excludefields = []): stdClass {
         if (isset($questiondata->options->customise)) {
             unset($questiondata->options->customise);
-        }
-        if (isset($questiondata->prototype)) {
-            unset($questiondata->prototype);
         }
         if (isset($questiondata->answers)) {
             unset($questiondata->answers);

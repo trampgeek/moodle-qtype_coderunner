@@ -14,7 +14,10 @@ Built and verified on the development site. Everything below is **committed and 
 
 **Where the work stands.** M0 to M4a and M6 are complete. M7 is complete through its fourth increment — the control inventory, the save path, the picker and the form itself — and has had seven rounds of review by its author, each recorded under that milestone. The prototype editor has now been used by an author too, and the four faults that came out of that are recorded under M6 and in M7's fourth round, since one of them was in the shared component and showed on both forms. **Increment 6 (Behat) is done**: the last run in the CI runner's workspace, build `749129` of 22 November, is 116 scenarios across three parallel processes with 115 passed, 1 skipped and **none failing**. What remains of M7 is the part of its share of the removal inventory that turns out to belong with `update_question_types()`; see *What the fallbacks are really waiting for*, below. Increment 5 is otherwise done: ***Make prototype from this question*** and the **legacy prototype-question banner** are both built.
 
-**M5 has met its exit criteria as of 28 November.** All seven restore scenarios have a test, the two that must assert on the identity hash rather than on the restore completing do so, and the last divergence from design section 9 -- a question's prototype resolved through Moodle's id mapping rather than by uuid during the walk -- is closed. What is left of it is recorded under the milestone and is deliberate or the author's: one uncovered cross-site name collision, and what the prototype library's import preview should show. **So what remains of 6.0 is M8, M9 and M7's removal-inventory tail.** This paragraph is the one a reader trusts first; if it disagrees with a dated entry below, the entry is right and this should be corrected.
+**M5 has met its exit criteria as of 28 November.** All seven restore scenarios have a test, the two that must assert on the identity hash rather than on the restore completing do so, and the last divergence from design section 9 -- a question's prototype resolved through Moodle's id mapping rather than by uuid during the walk -- is closed. What is left of it is recorded under the milestone and is deliberate or the author's: one uncovered cross-site name collision, and what the prototype library's import preview should show. **So what remains of 6.0 is M8 and M9.** M7's removal-inventory tail -- `update_question_types()`
+and the test helpers that needed it -- was done on 28 November, and with it the no-chain fallbacks
+and M7's one reserved decision; see M8's removal inventory. What is left of M8 is two scripts and
+the documentation. This paragraph is the one a reader trusts first; if it disagrees with a dated entry below, the entry is right and this should be corrected.
 
 **Done, 13 November: no question is loaded without a chain.** The milestone's own correction said the no-chain fallbacks in `question.php` were not unreachable, because `resolve_inherited_fields()` returned early with `chainlayers` left null whenever `prototypeid` was empty. It no longer returns early: `record_own_chain_only()` records a chain of the question's own single layer for each of the three cases that resolve nothing — a legacy prototype question, which inherits nothing by definition; a question with no prototype id; and one whose stored chain cannot be resolved. `get_question_options()` does the same for a legacy prototype question, which it never passed to the resolver at all. All three then render from their own layer, which is what the CodeRunner 5 fallback computed for them anyway, by way of a five-table lookup. Five tests.
 
@@ -1514,6 +1517,13 @@ The prototype picker with its grouping, and the capability check on save as well
 
 The `before_course_deleted` handler; the cleanup script for legacy prototype questions; the prune script for prototype history. Documentation.
 
+**Where this stands as at 28 November.** The course-deletion handler is **built** -- as a
+`course_deleted` event observer rather than the `before_course_deleted` hook, for the reason in
+section 1.5 -- and the removal inventory below is done apart from two rows that belong to phase 4.
+What is left of M8 is the two scripts and the documentation: a cleanup script for legacy prototype
+questions, which is also `prototype_contexts()`'s last caller, and a prune script for prototype
+history.
+
 **The removal inventory.** The CodeRunner 5 prototype machinery comes out in pieces, as each piece's last caller goes, which risks a remnant surviving because no single milestone owns it. So it is listed here, and M8 is not done while anything on the list is still present.
 
 **Done, 12 November: the dead author-form JavaScript.** `amd/src/authorform.js` and its built copies, and `ajax.php`, which was reached from nothing else. 850 lines, and with them eight language strings that belonged to machinery design section 7 removes: the *Customise* confirmations, the question-type menu's AJAX reload, and the prototype load failures. **Seven strings were deliberately kept** — `uiparamname`, `uiparamdesc`, `uiparamdefault`, `showdetails`, `hidedetails`, `nouiparameters`, `unknownuiplugin` — because they are the column spec for the UI-parameter description table, which the new form does not render and which belongs with the rest of the JavaScript work in increment 6. **No longer orphaned, as of 22 November 2026**, except one. `settings_form::ui_parameter_documentation()` renders the table beside `uiparameters`, so all of them have a caller again apart from `hidedetails`: the table is collapsed with a `details` element, which labels itself once and lets the browser do the toggling, so there is no second label to swap in. `hidedetails` joins the removal inventory below. The eighth string of the set, `uiparametertablehead`, also survived and is the sentence above the table. `badquestionload` needed nothing: the new form never adds it, and the control inventory already records it as removed.
@@ -1534,16 +1544,117 @@ The `before_course_deleted` handler; the cleanup script for legacy prototype que
 
 **`db/builtin_PROTOTYPES.xml` is not part of that, and this entry said it was.** The manager's installer *reads that very file* — `prototype_installer::read_builtin_definitions()`, `$CFG->dirroot . '/question/type/coderunner/db/builtin_PROTOTYPES.xml'` — so it is the definition of the built-ins rather than a leftover of the importer, and deleting it would break the only remaining way they are created. The 1,556 lines stay and the earlier figure of "about 2,100" was wrong by three times. What *does* become free is its **format**: nothing will need it to be a Moodle XML question export once `update_question_types()` has gone, which is the point M9 makes about open question 24. It is the largest behavioural change on the list and wants an install-and-upgrade check, which is why it was not bundled with the deletions above.
 
+**Done, 28 November: `update_question_types()` is gone, and the test helpers build their
+questions on prototypes in the manager.** The two halves were one job, as this list said: the
+helpers were the last thing that needed the CodeRunner 5 prototype *questions*, and nothing else
+created them. What came out is `db/upgradelib.php` (473 lines), the
+`qtype_coderunner_setup_question_prototypes` task (39), both call sites, and a stray
+`require_once` of `upgradelib.php` in `scripts/deleteoldquestionversions.php` that used nothing
+from it. `db/builtin_PROTOTYPES.xml` stays, for the reason recorded above.
+
+**How a helper question resolves now.** `tests/helper.php::get_options()` used to find the
+prototype question of the right `coderunnertype` and copy its inherited fields across with
+`set_inherited_fields()`. It now points the question at the manager prototype of that name, builds
+an overrides document with `legacy_converter::question_overrides()`, and calls
+`resolve_settings_in_place()` -- the authoring form's own way in, and the same resolution
+`get_question_options()` does. The converter is exactly the right tool: a question as the factory
+builds it *is* a CodeRunner 5 row, where a null or empty column means "inherit", so turning one
+into a chain reference and a document is the migration's job rather than a new rule. The two test
+base classes install the built-ins with `prototype_installer::install_builtins()` in place of
+`update_question_types_with_qbank()`.
+
+**Four things the conversion turned up, each of which cost a run to find.**
+
+- **`(array) $question` yields none of a question's settings.** `qtype_coderunner_question` keeps
+  them in a *private* array reached through `__get()`, so the cast returns the mangled container
+  and nothing else. The converter then saw every column as absent and pinned every pinned field to
+  null -- loudly for the NOT NULL columns and silently for the rest, which is the worse half. The
+  columns are built field by field from `extra_question_fields()` instead.
+- **The factory omitted three NOT NULL columns**: `answerboxlines`, `answerboxcolumns` and
+  `validateonsave`. They cost nothing while a prototype question supplied the values, because the
+  fields CodeRunner 5 read directly were never resolved at all. A question that resolves through a
+  chain pins them, and pinning a column the table forbids to be null fails on the first save. They
+  are set to the registry defaults, which is what a question saved through the form carries.
+- **The helper's questions were finding their context through the prototype question.**
+  `get_options()` set `questionid` to the prototype *question's* id, so anything asking this
+  question for its context -- `get_correct_answer()`, the support-file lookup -- was given the
+  prototype's. With no prototype question there is no id to borrow, and the whole walkthrough
+  family failed on a `question_categories` join. The factory now sets `contextid`, which is what a
+  real question has.
+- **`$prototypesinstalled` was never set to true.** The static flag that guarded the install in
+  both base classes read as an optimisation and was not one -- `resetAfterTest` rolls the database
+  back, so there is nothing for it to remember. Removed rather than fixed.
+
+**`update_question_types()` was also what created the system question bank**, through
+`moodle5_top_category()`, and that was load-bearing for something else entirely:
+`prototype_contexts()` only ever *read* the bank and raised *no system-level question bank found*
+when there was none. So removing the installer broke the **prototype health report** on any site
+that had never had such a bank -- which is every site in a test run. A missing bank is now one
+fewer context to search rather than an error, which is what it means: a site with no system bank
+has no site-wide prototype questions. The throw was defensible only while this plugin guaranteed
+the bank existed.
+
+**M7's reserved decision, forced and taken: the prototype-name uniqueness check asks the
+manager.** `clean_question_form()` suffixes a new prototype question whose `coderunnertype` is
+already taken, and it asked `get_prototype()` -- the CodeRunner 5 lookup. Nothing creates
+prototype questions any more, so that lookup could only answer "free", and on the way it could
+raise the coding exception above. It now asks `resolve_prototype_id()`, so the name is checked
+against the prototypes, which is where a type name's uniqueness is enforced. What the suffix still
+buys is the installer's conversion: a prototype question arriving by import becomes a prototype
+when the installer next runs, and one whose name is taken would be suffixed then instead. Doing it
+at save time keeps the name the author sees and the name the prototype ends up with the same.
+
+**The fallbacks are gone**, four of them plus what they were for:
+`evaluate_question_for_display()`'s chain check, `parameter_layers()`'s two-layer reconstruction,
+`get_files()`'s prototype-object branch, `evaluate_merged_ui_parameters()`'s,
+`qtype_coderunner_question::get_prototype()` and the `$prototype` property itself. With nothing
+left reading it, the three `$question->prototype = null` assignments in `questiontype.php` went
+too, and `resolve_inherited_fields()` lost the `$question` argument it kept only to make them --
+so there is now one parameter and one object. The `/prototype` identity-hash exclusion and the
+restorer's `unset($questiondata->prototype)` went with them: with the property never set, both
+were excluding something no side of the comparison has.
+
+**One row of this table was wrong, and the code stays.**
+`blank_inherited_fields_from_prototype_question()` was listed as going with this change, on the
+grounds that a helper question was the only thing that reached it. The condition it actually
+serves is *a question whose `overrides` column is null*, and on a real site that means one the
+migration task has not swept yet -- the window between an upgrade finishing and cron running the
+task, which the migrator's own `overrides IS NULL` selection exists for. The prototype questions
+it compares against are still in the bank throughout that window, because the upgrade does not
+delete them. So it is still the right answer for the only question that reaches it, and it goes in
+phase 4 with the legacy columns instead. What did change is that it can no longer fail, the throw
+above having gone.
+
+**Three test files needed more than the base classes.** `prototype_test.php`'s fixture is a
+manager prototype now, made through the plugin's own generator with `python3` as its parent, and
+its support file written to the prototype *version*'s file area rather than to
+`qtype_coderunner/datafile`; `test_export()`'s expected XML gains the CodeRunner 6 chain, with the
+prototype's generated uuid replaced by a token and its *parent's* left alone, a built-in's being
+derived from its canonical name. `graphui_save_test.php` created its own prototype named `python3`,
+which is a name clash now that the base class installs the built-ins, so it uses the built-in.
+And `prototype_health_test.php` assumed an **empty** manager -- its own docblock said every test
+in it relied on that -- which the base class's install destroys, since the built-ins' root is Site
+defaults and that is what `prototype_health::mode()` reads. Its nine legacy-mode tests now empty
+the manager explicitly, after their fixtures are built and before the report is asked, which is
+the one order that gives both. Three of them were failing; the other six were passing in manager
+mode for reasons that had nothing to do with what they assert, which is the vacuous pass this
+class has its own test to guard against.
+
+**And an upgrade step, because a queued task outlives its class.** The adhoc task was queued on
+every upgrade that cron had not yet cleared -- nineteen of them on a development site, the oldest
+seven months old -- and a queued copy whose class no longer exists fails on each cron run. The
+step deletes any that are still there.
+
 | To remove | Last caller goes in |
 | --- | --- |
-| `qtype_coderunner::get_prototype()` | the form and `ajax.php` in M7, `export_to_xml()` in M5, the verifier in phase 4 |
+| `qtype_coderunner::get_prototype()` | ~~the form and `ajax.php` in M7~~, ~~`export_to_xml()` in M5~~ — both done; what is left is `blank_inherited_fields_from_prototype_question()`, which serves an unswept question and goes in phase 4 with the legacy columns, and the verifier, also phase 4 |
 | ~~`qtype_coderunner::get_all_prototypes()`~~ | **done, 13 November**: the form's type menu went with the form, and `scripts/prototypeusage.php` with it |
 | `qtype_coderunner::prototype_contexts()` | **not** with `get_prototype()`: the health report's prototype-question checks run in both modes and need it, so its last caller is M8's cleanup script. The earlier reason — "the health report, which is 5.x code" — lapsed when the author decided against backporting on 12 November |
-| `qtype_coderunner::set_inherited_fields()` | already off the run-time path; the form in M7, the verifier in phase 4 |
-| `qtype_coderunner_question::get_prototype()` and `$this->prototype` | the no-chain fallbacks in `question.php`, which production stopped reaching on 13 November. Their last caller is `tests/helper.php`, so they go with `update_question_types()` below rather than with the form |
+| `qtype_coderunner::set_inherited_fields()` | already off the run-time path; **the test helpers stopped calling it on 28 November**, so the form in M7 and the verifier in phase 4 are what is left |
+| ~~`qtype_coderunner_question::get_prototype()` and `$this->prototype`~~ | **done, 28 November**, with the four no-chain fallbacks, the three `$question->prototype = null` assignments and `resolve_inherited_fields()`'s second argument |
 | `$options->customise` | computed only for the CodeRunner 5 form's panel; M7 |
-| `/prototype` identity-hash exclusion, and the restorer's `unset($questiondata->prototype)` | already defending against something that no longer happens; M5 |
-| `update_question_types()` and `qtype_coderunner_setup_question_prototypes` | the form resolves by name against the prototype questions these install, and `tests/helper.php` builds every legacy test's question from them, so the test helper is converted to the manager's prototypes in the same change; M7 |
+| ~~`/prototype` identity-hash exclusion, and the restorer's `unset($questiondata->prototype)`~~ | **done, 28 November**: with the property never set, neither side of the comparison has the field |
+| ~~`update_question_types()` and `qtype_coderunner_setup_question_prototypes`~~ | **done, 28 November**, with the test helpers converted in the same change, as this row said |
 | `legacy_converter`, `migration_verifier`, the legacy columns of `field_registry::legacy_columns()` | phase 4, with the migration itself |
 
 ### M9. Revisit the built-in prototypes

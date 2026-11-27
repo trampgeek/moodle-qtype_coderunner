@@ -29,7 +29,6 @@ defined('MOODLE_INTERNAL') || die();
 global $CFG;
 require_once($CFG->dirroot . '/question/engine/tests/helpers.php');
 require_once($CFG->dirroot . '/question/type/coderunner/question.php');
-require_once($CFG->dirroot . '/question/type/coderunner/db/upgradelib.php');
 /**
  * Base testcase for coderunner tests.
  */
@@ -40,7 +39,6 @@ abstract class qtype_coderunner_testcase extends advanced_testcase {
     /** @var stdClass Holds question category.*/
     protected $category;
 
-    protected static bool $prototypesinstalled = false;
 
     protected function setUp(): void {
         parent::setUp();
@@ -48,13 +46,12 @@ abstract class qtype_coderunner_testcase extends advanced_testcase {
         $this->resetAfterTest(true);
         $this->setAdminUser();
         ob_start();
-        if (!self::$prototypesinstalled) {
-            if (\qtype_coderunner_util::using_mod_qbank()) {
-                update_question_types_with_qbank();
-            } else {
-                update_question_types_legacy();
-            }
-        }
+        // The built-in prototypes, which every test question is built on. It
+        // runs for each test rather than once: `resetAfterTest` rolls the
+        // database back, so there is nothing for a static flag to remember --
+        // the flag that used to stand here was never set to true, and so was
+        // an optimisation in appearance only.
+        (new \local_coderunner_manager\prototype_installer())->install_builtins();
         ob_end_clean();
         $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
         $this->category = $generator->create_question_category([]);

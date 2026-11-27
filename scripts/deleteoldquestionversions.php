@@ -41,7 +41,6 @@ define('NO_OUTPUT_BUFFERING', true);
 require_once(__DIR__ . '/../../../../config.php');
 require_once($CFG->libdir . '/questionlib.php');
 require_once(__DIR__ . '/../classes/bulk_tester.php');
-require_once(__DIR__ . '/../db/upgradelib.php');
 
 const BUTTONSTYLE = 'background-color: #FFFFD0; padding: 2px 2px 0px 2px; border: 4px solid white; margin-right: 4px;';
 const DRYRUNSTYLE = 'background-color: #D0F0FF; padding: 2px 2px 0px 2px; border: 4px solid white;';

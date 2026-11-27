@@ -1295,12 +1295,39 @@ EOPROG;
 
     /* ============== SUPPORT METHODS ==================== */
 
+    /**
+     * A question's CodeRunner 5 columns, as an array the converter can read.
+     *
+     * Built field by field rather than by casting the question, because
+     * `qtype_coderunner_question` keeps its settings in a *private* array
+     * reached through `__get()`: `(array) $question` yields the mangled
+     * container and none of the fields, so the converter would see every
+     * column as absent and pin every pinned field to null. It fails loudly for
+     * the not-null columns and silently for the rest, which is the worse half.
+     *
+     * @param object $question the question being built.
+     * @return array column name => value, with null where the question has none.
+     */
+    private static function legacy_columns_of($question): array {
+        $fields = $question->qtype->extra_question_fields();
+        array_shift($fields); // Discard the table name.
+
+        $columns = [];
+        foreach ($fields as $field) {
+            $columns[$field] = $question->$field ?? null;
+        }
+        return $columns;
+    }
+
     /* Fill in the option information for a specific question type,
      * by reading it from the database. Can't use questiontype's
      * get_question_options method, as we'd like to, because it requires
      * a form rather than a question and may have a files area with files
      * to upload - too hard to set up :-(
-     * However, we use most of the same code by calling set_inherited_fields.
+     * However, we use most of the same code: the question is pointed at a
+     * prototype in the manager and resolved through its chain by
+     * resolve_settings_in_place(), which is the same call the authoring form
+     * makes and the same resolution get_question_options() does.
      * The normal get_options method returns all the options in
      * the 'options' field of the object, but CodeRunner then subsequently
      * flattens the options into the question itself. This implementation does
@@ -1310,22 +1337,28 @@ EOPROG;
      * field).
      */
     private function get_options(&$question) {
-        global $DB;
-
         $type = $question->coderunnertype;
-        $questiontype = new qtype_coderunner();
-        if (
-            !$row = $DB->get_record_select(
-                'question_coderunner_options',
-                "coderunnertype = '$type' and prototypetype != 0"
-            )
-        ) {
-               $error = "TestHelper: failed to load type info for question with type $type";
-               throw new qtype_coderunner_missing_question_type($error);
+
+        $repository = new \local_coderunner_manager\prototype_repository();
+        $prototype = $repository->find_by_name_for_course($type, (int) SITEID);
+        if ($prototype === null) {
+            $error = "TestHelper: failed to load type info for question with type $type";
+            throw new qtype_coderunner_missing_question_type($error);
         }
 
-        $question->questionid = $row->questionid;
-        $questiontype->set_inherited_fields($question, $row);
+        // The question as built above is a CodeRunner 5 row: every field it
+        // wants inherited is null or empty, and everything else is its own.
+        // That is exactly what the migration converts, so the migration's own
+        // converter is what converts it -- one definition of "which of these
+        // values is this question's own", shared with the upgrade and with the
+        // restore of a pre-6.0 backup.
+        $question->prototypeid = (int) $prototype->id;
+        $question->overrides = json_encode(
+            \qtype_coderunner\v6\legacy_converter::question_overrides(
+                self::legacy_columns_of($question)
+            )->to_array()
+        );
+        $question->qtype->resolve_settings_in_place($question);
 
         // What follows is a rather horrible hack to support question export
         // testing. Having built the flattened question, we now "unflatten"
@@ -1410,6 +1443,23 @@ EOPROG;
         $coderunner->options = [];
         $coderunner->isnew = true;  // Extra field normally added by save_question.
         $coderunner->context = context_system::instance(); // Use system context for testing.
+        // And the context *id*, which is what question_contextid() reads. It
+        // used to be reached a stranger way: get_options() set `questionid` to
+        // the id of the CodeRunner 5 prototype *question*, so anything asking
+        // for this question's context was given the prototype's. With no
+        // prototype question there is no id to borrow, and a question that
+        // carries its own context is what a real one does anyway.
+        $coderunner->contextid = $coderunner->context->id;
+        // Three NOT NULL columns a real question always has and this factory
+        // omitted. They cost nothing while a prototype question supplied the
+        // values, because the fields CodeRunner 5 read directly were never
+        // resolved at all; a question that resolves through a chain pins them,
+        // and pinning a column the table forbids to be null fails on the first
+        // save. The values are the registry defaults, which is what a question
+        // saved through the form would carry.
+        $coderunner->answerboxlines = 18;
+        $coderunner->answerboxcolumns = 100;
+        $coderunner->validateonsave = 1;
         $coderunner->attachments = 0;
         $coderunner->attachmentsrequired = 0;
         $coderunner->maxfilesize = 10240;
@@ -1428,10 +1478,6 @@ EOPROG;
         $coderunnertype = new qtype_coderunner();
         $coderunnertype->clean_question_form($coderunner, true);
         $this->get_options($coderunner);
-        $coderunner->get_prototype();
-        if ($coderunner->prototype === null) {
-            debugging("No prototype found in make_coderunner_question");
-        }
         return $coderunner;
     }
 }

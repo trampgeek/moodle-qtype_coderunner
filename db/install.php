@@ -19,6 +19,8 @@
  */
 
 function xmldb_qtype_coderunner_install() {
-    require_once(__DIR__ . '/upgradelib.php');
-    update_question_types();
+    // Nothing to do. This used to install the CodeRunner 5 prototype
+    // *questions* through update_question_types(); the built-in prototypes are
+    // now rows of local_coderunner_manager's tables, created by that plugin's
+    // own installer from this plugin's db/builtin_PROTOTYPES.xml.
 }

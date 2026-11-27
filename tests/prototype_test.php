@@ -35,7 +35,6 @@ require_once($CFG->dirroot . '/question/format/xml/format.php');
 require_once($CFG->dirroot . '/question/engine/tests/helpers.php');
 require_once($CFG->dirroot . '/lib/questionlib.php');
 
-use core_question\local\bank\question_bank_helper;
 
 /**
  * Unit tests for the coderunner question prototype capability.
@@ -43,6 +42,9 @@ use core_question\local\bank\question_bank_helper;
 #[\PHPUnit\Framework\Attributes\CoversNothing]
 #[\PHPUnit\Framework\Attributes\Group('qtype_coderunner')]
 class prototype_test extends \qtype_coderunner_testcase {
+    /** @var \local_coderunner_manager\prototype|null The prototype the child questions use. */
+    private $prototype = null;
+
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest(true);
@@ -101,14 +103,29 @@ EOTEMPLATE;
         $this->assertTrue($testoutcome->all_correct());
     }
 
-    // Test exported question does not contain inherited fields.
+    /**
+     * An exported question carries its own values and none it inherits.
+     *
+     * The inherited columns come out blank -- `template`, `grader`,
+     * `cputimelimitsecs` and the rest -- which is how CodeRunner 5 spells
+     * "inherit this from the prototype named in `coderunnertype`", and how a
+     * 5.x site will read the file. They are derived from the chain by
+     * `set_legacy_columns()`, the save path's own call, so export cannot drift
+     * from what save writes (decision 32).
+     *
+     * Beside them the file carries the CodeRunner 6 chain, which is what lets a
+     * 6.0 site rebuild the prototype rather than resolve a name (decision 36).
+     * The prototype's uuid is generated when it is created, so it is replaced
+     * here by a fixed token; its *parent*'s is not, because a built-in's uuid
+     * is derived from its canonical name and so is the same on every site.
+     */
     public function test_export(): void {
         $q = $this->make_parent_and_child();
         $q->qtype = $q->qtype->name(); // TODO: Why does qformat_xml expect this field to be a string?!
         $exporter = new \qformat_xml();
         $xml = $exporter->writequestion($q);
         $bits = preg_split("/<!-- question: [0-9]*  -->/", $xml);
-        $xmlnoline1 = $bits[1];
+        $xmlnoline1 = str_replace($this->prototype->uuid, 'THE-PROTOTYPE-UUID', $bits[1]);
         $expectedxml = '
   <question type="coderunner">
     <name>
@@ -131,8 +148,8 @@ EOTEMPLATE;
     <precheck>0</precheck>
     <hidecheck>0</hidecheck>
     <showsource></showsource>
-    <answerboxlines></answerboxlines>
-    <answerboxcolumns></answerboxcolumns>
+    <answerboxlines>18</answerboxlines>
+    <answerboxcolumns>100</answerboxcolumns>
     <answerpreload></answerpreload>
     <globalextra></globalextra>
     <useace></useace>
@@ -189,6 +206,30 @@ Line 2</text>
       </display>
     </testcase>
     </testcases>
+    <prototypeuuid>THE-PROTOTYPE-UUID</prototypeuuid>
+    <prototypechain>
+      <prototype>
+        <uuid>THE-PROTOTYPE-UUID</uuid>
+        <version>1</version>
+        <name>
+          <text>sqr_user_prototype</text>
+        </name>
+        <parentuuid>e455c767-ae2c-55fb-8321-1d833e528839</parentuuid>
+        <parentissitedefaults>0</parentissitedefaults>
+        <overrides>
+          <text><![CDATA[{"template":"{{ STUDENT_ANSWER }}","iscombinatortemplate":1,"cputimelimitsecs":29,"templateparams":"{\"xxx\": 100, \"yyy\": 200}"}]]></text>
+        </overrides>
+        <summary>
+          <text></text>
+        </summary>
+        <documentation format="1">
+          <text></text>
+        </documentation>
+        <files>
+<file name="data.txt" path="/" encoding="base64">VGhpcyBpcyBkYXRhCkxpbmUgMg==</file>
+        </files>
+      </prototype>
+    </prototypechain>
   </question>
 ';
         $this->assert_same_xml($expectedxml, $xmlnoline1);
@@ -196,9 +237,8 @@ Line 2</text>
 
     // Support function to make a parent and its child.
     private function make_parent_and_child() {
-        $id = $this->make_sqr_user_type_prototype(true);  // Makes prototype with a support file.
-        $q = $this->make_question('sqr_user_prototype_child');  // Make a derived question.
-        return $q;
+        $this->make_sqr_user_type_prototype(true);  // Makes prototype with a support file.
+        return $this->make_question('sqr_user_prototype_child');  // Make a derived question.
     }
 
     public function assert_same_xml($expectedxml, $xml) {
@@ -208,76 +248,50 @@ Line 2</text>
         );
     }
 
-    // Support function to return the system-wide prototype
-    // Category. Different for Moodle 5.0 from predecessors.
-    private function get_prototype_category() {
-        global $DB;
-        if (\qtype_coderunner_util::using_mod_qbank()) {
-            // Moodle 5+.
-            $course = get_site(); // Front page course.
-            $mod = question_bank_helper::get_default_open_instance_system_type($course);
-            $topcategory = question_get_top_category($mod->context->id);
-        } else {
-            // Pre Moodle 5.
-            $topcategory = $DB->get_record_select(  // Find the question category for system context (1).
-                'question_categories',
-                "contextid=1 limit 1"
-            );
-        }
-        return $topcategory;
-    }
-
-    // Support function to make and save a prototype question.
-    // The prototype question includes template parameters xxx and yyy for
-    // testing inheritance of template parameters.
-    // Optionally, prototype has a file attached for testing file inheritance:
-    // The file is in the datafile file area, is called "data.txt" and
-    // has the contents "This is data\nLine 2". [It's actually a support
-    // file rather than an attachment.]
-    // Returns prototype question id.
-
+    /**
+     * Make the prototype the child questions in this file are built on.
+     *
+     * A *manager* prototype, derived from the `python3` built-in, which is what
+     * a user-defined type is in CodeRunner 6. It used to be a prototype
+     * *question* in the system context's bank, saved through `save_question()`
+     * so that it had a context its support files could hang off; the question
+     * type found it by name, and `update_question_types()` was what put the
+     * built-in prototype questions there for it to be derived from.
+     *
+     * It carries template parameters `xxx` and `yyy` so that the merging of a
+     * child's parameters with its parent's can be tested, and optionally a
+     * support file `data.txt` holding "This is data\nLine 2" -- a support file
+     * rather than an attachment -- so that file inheritance can be.
+     *
+     * @param bool $fileattachmentreqd whether to give it the support file.
+     * @return \local_coderunner_manager\prototype the prototype.
+     */
     private function make_sqr_user_type_prototype($fileattachmentreqd = false) {
-        global $DB;
-        $q = $this->make_question('sqr');
-        $q->name = 'PROTOTYPE_sqr_user_prototype';
-        $q->testcases = [];  // No testcases in a prototype.
-        $q->prototypetype = 2;
-        $q->coderunnertype = "sqr_user_prototype";
-        $q->cputimelimitsecs = 29; // Arbitrary test value.
-        $q->template = '{{ STUDENT_ANSWER }}';
-        $q->iscombinatortemplate = true;
-        $q->templateparams = '{"xxx": 100, "yyy": 200}';
-        $category = $this->get_prototype_category();
-        $q->category = $category->id;
-        $q->contextid = $category->contextid;
-
-        // Save the prototype to the DB so it has an accessible context for
-        // retrieving associated files.
-        \question_bank::load_question_definition_classes('coderunner');
-        $row = new \qtype_coderunner_question();
-        \test_question_maker::initialise_a_question($row);
-        $row->qtype = 'coderunner';
-        $qtype = new \qtype_coderunner();
-        $form = $this->form_data_from_question($q);
-        $qtype->save_question($row, $form);
-        // save_question() records the new id on the form, and the file
-        // attachment below needs it.
-        $q->id = $form->id;
+        $this->prototype = $prototype = $this->getDataGenerator()
+            ->get_plugin_generator('qtype_coderunner')
+            ->create_prototype([
+                'name' => 'sqr_user_prototype',
+                'parent' => 'python3',
+                'template' => '{{ STUDENT_ANSWER }}',
+                'iscombinatortemplate' => 1,
+                'cputimelimitsecs' => 29, // Arbitrary test value.
+                'templateparams' => '{"xxx": 100, "yyy": 200}',
+            ]);
 
         if ($fileattachmentreqd) {
-            // Attach a file to this new prototype question.
-            $fs = get_file_storage();
-            $fileinfo = [
-                'contextid' => $q->contextid,
-                'component' => 'qtype_coderunner',
-                'filearea'  => 'datafile',
-                'itemid'    => $q->id,
+            // The file area is the prototype *version*'s, which is where a
+            // chain looks for the files a question inherits.
+            $repository = new \local_coderunner_manager\prototype_repository();
+            get_file_storage()->create_file_from_string([
+                'contextid' => $repository->file_contextid($prototype),
+                'component' => \local_coderunner_manager\prototype_repository::COMPONENT,
+                'filearea'  => \local_coderunner_manager\prototype_repository::FILEAREA,
+                'itemid'    => (int) $prototype->currentversion->id,
                 'filepath'  => '/',
-                'filename'  => 'data.txt'];
-
-            // Create file.
-            $fs->create_file_from_string($fileinfo, "This is data\nLine 2");
+                'filename'  => 'data.txt',
+            ], "This is data\nLine 2");
         }
-        return $q->id;
+
+        return $prototype;
     }
 }

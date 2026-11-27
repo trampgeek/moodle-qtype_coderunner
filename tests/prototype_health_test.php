@@ -65,6 +65,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
         $this->make_prototype_question('visible_type');
         $this->make_plain_question('visible_type');
 
+        $this->empty_the_manager();
+
         $result = prototype_health::analyse($this->courseid);
 
         $this->assertSame(1, $result->numquestions, 'The report must see the question that was created.');
@@ -75,6 +77,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
      * A course with no CodeRunner questions reports nothing and says so.
      */
     public function test_a_course_with_no_questions_is_reported_as_empty(): void {
+        $this->empty_the_manager();
+
         $result = prototype_health::analyse($this->courseid);
 
         $this->assertSame(0, $result->numquestions);
@@ -88,6 +92,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
     public function test_a_question_with_a_good_prototype_is_clean(): void {
         $this->make_prototype_question('healthy_type');
         $this->make_plain_question('healthy_type');
+
+        $this->empty_the_manager();
 
         $result = prototype_health::analyse($this->courseid);
 
@@ -104,6 +110,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
     public function test_a_question_with_no_prototype_is_reported(): void {
         $this->make_plain_question('no_such_prototype');
 
+        $this->empty_the_manager();
+
         $result = prototype_health::analyse($this->courseid);
 
         $this->assertCount(1, $result->missing);
@@ -119,6 +127,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
         $this->make_prototype_question('twinned', 'PROTOTYPE_one');
         $this->make_duplicate_prototype_question('twinned', 'PROTOTYPE_two');
         $this->make_plain_question('twinned');
+
+        $this->empty_the_manager();
 
         $result = prototype_health::analyse($this->courseid);
 
@@ -141,6 +151,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
         $this->make_prototype_question('orphan_twins', 'PROTOTYPE_a');
         $this->make_duplicate_prototype_question('orphan_twins', 'PROTOTYPE_b');
 
+        $this->empty_the_manager();
+
         $result = prototype_health::analyse($this->courseid);
 
         $this->assertSame([], $result->ambiguous, 'No question uses it, so nothing is ambiguous.');
@@ -159,6 +171,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
      */
     public function test_a_prototype_global_extra_is_reported(): void {
         $this->make_prototype_question('extra_type', 'PROTOTYPE_extra', ['globalextra' => 'stranded']);
+
+        $this->empty_the_manager();
 
         $result = prototype_health::analyse($this->courseid);
 
@@ -180,6 +194,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
         global $DB;
         $options = $DB->get_record('question_coderunner_options', ['questionid' => $question->id]);
         $DB->set_field('question_coderunner_options', 'coderunnertype', 'gone_away', ['id' => $options->id]);
+
+        $this->empty_the_manager();
 
         $result = prototype_health::analyse($this->courseid, prototype_health::ALL_VERSIONS);
 
@@ -262,6 +278,8 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
      * in this class relies on it, since none of them populates the manager.
      */
     public function test_an_unpopulated_manager_means_legacy_mode(): void {
+        $this->empty_the_manager();
+
         $this->assertSame(prototype_health::MODE_LEGACY, prototype_health::mode());
         $this->assertSame(
             prototype_health::MODE_LEGACY,
@@ -425,6 +443,31 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
      */
     private function install_site_defaults(): void {
         (new \local_coderunner_manager\prototype_installer())->ensure_site_defaults();
+    }
+
+    /**
+     * Empty the prototype manager, so that the report applies the CodeRunner 5
+     * rules.
+     *
+     * This class is mostly about the report's **legacy** mode: a site whose
+     * manager tables are empty, which is a CodeRunner 5 site and also a 6.0
+     * site between the upgrade finishing and the install task running. It used
+     * to be the state a test started in, and `mode()` reads it from whether
+     * **Site defaults** exists.
+     *
+     * It is no longer free, because the test helper now builds every question
+     * on a manager prototype and the base class installs the built-ins for it
+     * -- which creates Site defaults as their root. So a fixture is built with
+     * the built-ins in place and the manager emptied afterwards, which is the
+     * one order that gives both. Said out loud in each test that needs it,
+     * because a premise the whole class quietly depended on is exactly what
+     * broke when the helper changed.
+     */
+    private function empty_the_manager(): void {
+        global $DB;
+
+        $DB->delete_records(\local_coderunner_manager\prototype_repository::VERSIONS);
+        $DB->delete_records(\local_coderunner_manager\prototype_repository::PROTOTYPES);
     }
 
     /**

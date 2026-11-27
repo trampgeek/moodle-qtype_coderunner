@@ -160,9 +160,6 @@ class qtype_coderunner_question extends question_graded_automatically {
     /** @var \qtype_coderunner_student Holds student details. */
     public $student;
 
-    /** @var ?\qtype_coderunner_question The question prototype. */
-    public $prototype;
-
     /** @var ?string The initialisation error message. */
     public $initialisationerrormessage;
 
@@ -356,16 +353,6 @@ class qtype_coderunner_question extends question_graded_automatically {
     // If this happens, we display a message at the start of the question.
     //
     public function evaluate_question_for_display($seed, $step) {
-        if (!is_array($this->chainlayers)) {
-            // Only the test helpers reach this, and only they still need a
-            // CodeRunner 5 prototype object. Every question that is loaded or
-            // submitted has a chain: get_question_options() resolves one, or
-            // records a chain of the question's own one layer when there is
-            // nothing to resolve, and the authoring form resolves through the
-            // same code. So the five-table prototype lookup no longer runs on
-            // any page load of any attempt.
-            $this->get_prototype();
-        }
         $this->initialisationerrormessage = '';
         try {
             $this->templateparamsjson = $this->evaluate_merged_parameters($seed, $step);
@@ -448,19 +435,11 @@ class qtype_coderunner_question extends question_graded_automatically {
     /**
      * The layers whose template parameters are merged, root first.
      *
-     * Normally these come from the resolved prototype chain, recorded in the
-     * question's options by qtype_coderunner::resolve_inherited_fields() so
-     * that reading them needs no database access.
-     *
-     * When they are absent the question was not loaded through
-     * get_question_options() and was not resolved by the authoring form either,
-     * which leaves only the test helpers: they build a question object from the
-     * CodeRunner 5 prototype questions in the database, and carry a prototype
-     * object rather than a chain, so the two-layer CodeRunner 5 arrangement is
-     * reconstructed from it. The fallback goes when the helpers stop doing
-     * that, which is the same job as removing update_question_types(); see the
-     * removal inventory in
-     * docs/v6/coderunner6-code-checks-and-milestones.md.
+     * They come from the resolved prototype chain, recorded in the question's
+     * options by qtype_coderunner::resolve_inherited_fields() so that reading
+     * them needs no database access. Every question has one: a question that
+     * resolves nothing is given a chain of its own single layer by
+     * record_own_chain_only(), so there is no case where this is empty.
      *
      * @return array list of ['templateparams' => string, 'templateparamslang' =>
      *      string, 'source' => string, 'evald' => ?string], root first.
@@ -468,37 +447,18 @@ class qtype_coderunner_question extends question_graded_automatically {
     private function parameter_layers() {
         $layers = [];
 
-        if (is_array($this->chainlayers)) {
-            foreach ($this->chainlayers as $layer) {
-                $layers[] = [
-                    'templateparams' => (string) $layer['templateparams'],
-                    'templateparamslang' => (string) $layer['templateparamslang'],
-                    'source' => $layer['source'],
-                    // Only the question has a saved evaluation of its own
-                    // parameters; see evaluate_parameter_layers().
-                    'evald' => $layer['source'] === qtype_coderunner::QUESTION_LAYER
-                        ? $this->templateparamsevald
-                        : null,
-                ];
-            }
-            return $layers;
-        }
-
-        $prototype = $this->prototype;
-        if (is_object($prototype) && $this->prototypetype == 0) {
+        foreach ($this->chainlayers ?? [] as $layer) {
             $layers[] = [
-                'templateparams' => (string) $prototype->templateparams,
-                'templateparamslang' => (string) $prototype->templateparamslang,
-                'source' => 'prototype',
-                'evald' => $prototype->templateparamsevald,
+                'templateparams' => (string) $layer['templateparams'],
+                'templateparamslang' => (string) $layer['templateparamslang'],
+                'source' => $layer['source'],
+                // Only the question has a saved evaluation of its own
+                // parameters; see evaluate_parameter_layers().
+                'evald' => $layer['source'] === qtype_coderunner::QUESTION_LAYER
+                    ? $this->templateparamsevald
+                    : null,
             ];
         }
-        $layers[] = [
-            'templateparams' => (string) $this->templateparams,
-            'templateparamslang' => (string) $this->templateparamslang,
-            'source' => qtype_coderunner::QUESTION_LAYER,
-            'evald' => $this->templateparamsevald,
-        ];
         return $layers;
     }
 
@@ -706,23 +666,17 @@ class qtype_coderunner_question extends question_graded_automatically {
         // overrides a more distant one. A layer counts only if the UI plugin in
         // force at that point in the chain is the one finally resolved:
         // parameters meant for the graph UI must not be handed to Ace.
-        if (is_array($this->chainlayers)) {
-            foreach ($this->chainlayers as $layer) {
-                if ($layer['source'] === qtype_coderunner::QUESTION_LAYER) {
-                    continue;  // The question's own are merged last, below.
-                }
-                if ($layer['uiparameters'] === null || $layer['uiparameters'] === '') {
-                    continue;
-                }
-                if (strtolower((string) $layer['uiplugin']) !== $uiplugin) {
-                    continue;
-                }
-                $uiparams->merge_json($layer['uiparameters']);
+        foreach ($this->chainlayers ?? [] as $layer) {
+            if ($layer['source'] === qtype_coderunner::QUESTION_LAYER) {
+                continue;  // The question's own are merged last, below.
             }
-        } else if (isset($this->prototype->uiparameters) && strtolower($this->prototype->uiplugin) === $uiplugin) {
-            // The test helpers, which build a question without resolving a
-            // chain; see parameter_layers().
-            $uiparams->merge_json($this->prototype->uiparameters);
+            if ($layer['uiparameters'] === null || $layer['uiparameters'] === '') {
+                continue;
+            }
+            if (strtolower((string) $layer['uiplugin']) !== $uiplugin) {
+                continue;
+            }
+            $uiparams->merge_json($layer['uiparameters']);
         }
 
         $uiparams->merge_json($this->templateparamsjson, true); // Legacy support.
@@ -1474,21 +1428,14 @@ class qtype_coderunner_question extends question_graded_automatically {
     public function get_files() {
         $files = [];
 
-        if ($this->prototypetype != 0) {
-            // A legacy prototype question: its own files are added below, and
-            // it inherits none.
-            $files = [];
-        } else if (is_array($this->supportfileareas)) {
+        if ($this->prototypetype == 0) {
             // Merged by filename along the chain, root first, so the nearest
             // layer's copy of a file wins. The areas were resolved when the
-            // question was loaded, so no prototype table is read here.
-            foreach ($this->supportfileareas as $area) {
+            // question was loaded, so no prototype table is read here. A legacy
+            // prototype question inherits none, and its own are added below.
+            foreach ($this->supportfileareas ?? [] as $area) {
                 $files = array_merge($files, self::files_in_area($area['contextid'], $area['itemid']));
             }
-        } else {
-            // The test helpers; see parameter_layers().
-            $this->get_prototype();
-            $files = self::get_support_files($this->prototype);
         }
 
         $files = array_merge($files, self::get_support_files($this));  // Add in files for this question.
@@ -1540,21 +1487,6 @@ class qtype_coderunner_question extends question_graded_automatically {
         return $sandboxparams;
     }
 
-
-    /**
-     * Load the prototype for this question and store in $this->prototype
-     */
-    public function get_prototype() {
-        if (isset($this->prototype)) {
-            return;  // Nothing to do.
-        }
-        if ($this->prototypetype == 0) {
-            $context = qtype_coderunner::question_context($this);
-            $this->prototype = qtype_coderunner::get_prototype($this->coderunnertype, $context);
-        } else {
-            $this->prototype = null;
-        }
-    }
 
     /**
      *  Return an associative array mapping filename to file contents

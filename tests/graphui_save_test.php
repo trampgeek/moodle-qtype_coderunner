@@ -64,12 +64,13 @@ class graphui_save_test extends \qtype_coderunner_testcase {
 
         // The CodeRunner 6 form is built on a prototype and stores only what
         // the question overrides of it, so the question needs one to point at
-        // and every field of this form data is pinned as its own.
-        $prototype = (new \local_coderunner_manager\prototype_repository())->create(
-            'python3',
-            (int) SITEID,
-            new \qtype_coderunner\v6\override_set(['template' => '{{ STUDENT_ANSWER }}'], 'python3')
-        );
+        // and every field of this form data is pinned as its own. The built-in
+        // `python3` serves: the test base class installs the built-ins, so
+        // creating a second prototype of that name is now a name clash rather
+        // than a fixture.
+        $prototype = (new \local_coderunner_manager\prototype_repository())
+            ->find_by_name_for_course('python3', (int) SITEID);
+        $this->assertNotNull($prototype, 'The built-in prototypes were not installed.');
         \qtype_coderunner_test_helper::pin_every_field($formdata, $prototype->id);
 
         // Mock submit a form with form data.

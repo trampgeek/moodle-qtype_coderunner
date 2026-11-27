@@ -118,8 +118,8 @@ final class prototype_export_test extends \advanced_testcase {
     /**
      * The chain's support files travel, merged as the chain merges them.
      *
-     * A prototype whose __pystylechecker.py stayed behind would import and
-     * then fail at the first run.
+     * A support file left behind is not a missing file to the question: the
+     * template imports it and the run fails at the first test case.
      */
     public function test_support_files_travel_with_the_prototype(): void {
         $parent = $this->repo->create(

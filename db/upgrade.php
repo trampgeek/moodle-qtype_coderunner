@@ -496,8 +496,28 @@ function xmldb_qtype_coderunner_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026110600, 'qtype', 'coderunner');
     }
 
-    require_once(__DIR__ . '/upgradelib.php');
-    update_question_types();
+    if ($oldversion < 2026112800) {
+        // The adhoc task that installed the CodeRunner 5 prototype questions
+        // has gone, and a queued copy of it would now fail to instantiate on
+        // every cron run. They accumulate: it was queued on each upgrade
+        // whenever cron had not cleared the last one, and a development site
+        // was found with nineteen waiting, the oldest seven months old. So any
+        // that are still there are deleted rather than left to log.
+        $DB->delete_records('task_adhoc', [
+            'classname' => '\\qtype_coderunner\\task\\qtype_coderunner_setup_question_prototypes',
+        ]);
+
+        upgrade_plugin_savepoint(true, 2026112800, 'qtype', 'coderunner');
+    }
+
+    // The CodeRunner 5 prototype *questions* used to be installed here, by
+    // update_question_types(), on every upgrade. They are gone: a prototype is
+    // a row of the prototype manager's own tables now, and
+    // local_coderunner_manager's installer is the only thing that creates the
+    // built-ins -- from this plugin's db/builtin_PROTOTYPES.xml, which is still
+    // where they are defined. Nothing replaces the call here, because the
+    // manager queues its own task and the question banks the installer has to
+    // search do not exist during an upgrade anyway.
 
     return true;
 }
