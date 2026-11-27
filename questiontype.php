@@ -530,7 +530,7 @@ class qtype_coderunner extends question_type {
      * in practice — happened to queue the task.
      *
      * The same reasoning as the restore's own request, and the same shape: see
-     * restore_qtype_coderunner_plugin::request_prototype_sweep_if_unresolved().
+     * restore_qtype_coderunner_plugin::request_prototype_sweep().
      * `queue_migration_if_needed()` cannot serve here, because its query cannot
      * tell a question waiting for its prototype from one of the hundreds a real
      * site has that will never have one.

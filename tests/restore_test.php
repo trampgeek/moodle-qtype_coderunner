@@ -271,115 +271,209 @@ class restore_test extends \advanced_testcase {
     }
 
     /**
-     * The backed-up prototype id is used only when the uuid agrees with it.
+     * A reference as the walk records one.
      *
-     * An id is local and Moodle does not remap these, so the backed-up one
-     * points at whatever holds that id here: right by accident on the same
-     * site, silently wrong across sites. The uuid is what tells those apart,
-     * and it is the route that settles an ordinary same-site restore exactly.
+     * @param int $prototypeid the prototype id the backup carried.
+     * @param string $uuid the prototype's uuid in the backup.
+     * @param string $coderunnertype the question's type name.
+     * @return \stdClass the reference.
      */
-    public function test_the_backed_up_id_is_trusted_when_the_uuid_agrees(): void {
-        $this->resetAfterTest();
-        $repo = new \local_coderunner_manager\prototype_repository();
-        $wanted = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
-
-        $data = (object) [
-            'coderunnertype' => 'python3_mine',
-            'prototypetype' => 0,
-            'prototypeid' => $wanted->id,
-            'prototypeuuid' => $wanted->uuid,
-            'penaltyregime' => '10, 20, ...',
+    protected function reference(int $prototypeid, string $uuid, string $coderunnertype): \stdClass {
+        return (object) [
+            'prototypeid' => $prototypeid,
+            'uuid' => $uuid,
+            'coderunnertype' => $coderunnertype,
         ];
-
-        \restore_qtype_coderunner_plugin::set_v6_columns($data, \context_system::instance());
-
-        $this->assertSame((int) $wanted->id, (int) $data->prototypeid);
     }
 
     /**
-     * An id that exists here but names a different prototype is not used.
+     * The id mapping decides, wherever the other two routes point.
      *
-     * The cross-site case: the backup's id happens to be in range on this
-     * site and holds something else entirely. Before the uuid travelled, the
-     * id could not be used at all for this reason; now it can, because the
-     * uuid can refuse it -- and here the uuid then resolves the question
-     * itself, without the name being consulted at all.
+     * This is design section 9's rule and the ordinary case: every prototype
+     * the backed-up course owns and every one its questions borrow travels in
+     * the backup, so the manager has restored or adopted it and mapped it by
+     * the time this runs. The mapping is an identity rather than a description,
+     * which is what the name is -- so it is given an impostor of the right name
+     * *and* a different uuid here, and must still prefer what the mapping says.
      */
-    public function test_an_id_belonging_to_another_prototype_is_refused(): void {
-        $this->resetAfterTest();
+    public function test_the_id_mapping_decides_wherever_the_other_routes_point(): void {
+        $repo = new \local_coderunner_manager\prototype_repository();
+        $mapped = $repo->create('mapped_to', SITEID, new \qtype_coderunner\v6\override_set([], 'mapped_to'));
+        $impostor = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
+
+        $resolved = \restore_qtype_coderunner_plugin::prototype_for_reference(
+            $this->reference(888888, $impostor->uuid, 'python3_mine'),
+            (int) $mapped->id,
+            \context_system::instance()
+        );
+
+        $this->assertSame((int) $mapped->id, $resolved);
+    }
+
+    /**
+     * The backed-up id is never used as an id.
+     *
+     * It is the exporting site's own integer and Moodle rewrites nothing by
+     * itself, so it points at whatever holds that id here: right by accident on
+     * the same site, silently wrong across sites. It is a key into the
+     * manager's mappings and nothing else, which is why the walk writes a null
+     * prototype id rather than carrying it over. Here the id is in range and
+     * belongs to someone else, and nothing maps it.
+     */
+    public function test_the_backed_up_id_is_never_used_raw(): void {
         $repo = new \local_coderunner_manager\prototype_repository();
         $impostor = $repo->create('something_else', SITEID, new \qtype_coderunner\v6\override_set([], 'something_else'));
         $wanted = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
 
-        $data = (object) [
-            'coderunnertype' => 'python3_mine',
-            'prototypetype' => 0,
+        $resolved = \restore_qtype_coderunner_plugin::prototype_for_reference(
             // The id the other site used, which here belongs to the impostor.
-            'prototypeid' => $impostor->id,
-            'prototypeuuid' => $wanted->uuid,
-            'penaltyregime' => '10, 20, ...',
-        ];
+            $this->reference((int) $impostor->id, $wanted->uuid, 'python3_mine'),
+            null,
+            \context_system::instance()
+        );
 
-        \restore_qtype_coderunner_plugin::set_v6_columns($data, \context_system::instance());
-
-        $this->assertNotSame((int) $impostor->id, (int) $data->prototypeid);
-        $this->assertSame((int) $wanted->id, (int) $data->prototypeid);
+        $this->assertNotSame((int) $impostor->id, $resolved);
+        $this->assertSame((int) $wanted->id, $resolved);
     }
 
     /**
-     * The uuid alone resolves a prototype that was never in the backup.
+     * A mapping that points at no prototype is a coding error, not a case.
      *
-     * A quiz backed up from one course and restored on another site, where
-     * the prototype lives at site level and so travelled with nothing. No id
-     * mapping exists, and the id in the file means nothing here.
+     * No backup can describe it, however hand-edited: the manager maps a
+     * prototype it has just created or just found, so the row is there. An
+     * algorithm that quietly tried the next route instead would answer
+     * differently from the one the restore was told to use, which is the silent
+     * wrongness this milestone exists to prevent.
      */
-    public function test_the_uuid_alone_resolves_across_sites(): void {
-        $this->resetAfterTest();
+    public function test_a_mapping_pointing_at_no_prototype_is_a_coding_error(): void {
+        global $DB;
+
         $repo = new \local_coderunner_manager\prototype_repository();
-        $wanted = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
+        $gone = $repo->create('vanished', SITEID, new \qtype_coderunner\v6\override_set([], 'vanished'));
+        $goneid = (int) $gone->id;
+        $DB->delete_records(\local_coderunner_manager\prototype_repository::VERSIONS, ['prototypeid' => $goneid]);
+        $DB->delete_records(\local_coderunner_manager\prototype_repository::PROTOTYPES, ['id' => $goneid]);
 
-        $data = (object) [
-            // The name differs too, as it would if the prototype were renamed
-            // here, so only the uuid can settle it.
-            'coderunnertype' => 'a_name_this_site_does_not_have',
-            'prototypetype' => 0,
-            'prototypeid' => 999999,
-            'prototypeuuid' => $wanted->uuid,
-            'penaltyregime' => '10, 20, ...',
-        ];
-
-        \restore_qtype_coderunner_plugin::set_v6_columns($data, \context_system::instance());
-
-        $this->assertSame((int) $wanted->id, (int) $data->prototypeid);
+        $this->expectException(\coding_exception::class);
+        \restore_qtype_coderunner_plugin::prototype_for_reference(
+            $this->reference($goneid, '', 'vanished'),
+            $goneid,
+            \context_system::instance()
+        );
     }
 
     /**
-     * A pre-6.0 backup carries no uuid, and still resolves by name.
+     * The uuid resolves a prototype the backup did not carry.
      *
-     * The route the restore used before the uuid travelled, and the only one
-     * an old backup can take.
+     * A built-in is the case: those are deliberately left out of a backup, and
+     * a built-in's uuid is derived from its canonical name (decision 23), so it
+     * is the same on every site and needs no mapping. The name is made to
+     * differ here, as it would if the prototype had been renamed on this site,
+     * so that only the uuid can settle it.
      */
-    public function test_a_backup_with_no_uuid_still_resolves_by_name(): void {
-        $this->resetAfterTest();
+    public function test_the_uuid_resolves_a_prototype_the_backup_did_not_carry(): void {
         $repo = new \local_coderunner_manager\prototype_repository();
         $wanted = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
 
-        $data = (object) [
-            'coderunnertype' => 'python3_mine',
-            'prototypetype' => 0,
-            'penaltyregime' => '10, 20, ...',
-        ];
+        $resolved = \restore_qtype_coderunner_plugin::prototype_for_reference(
+            $this->reference(999999, $wanted->uuid, 'a_name_this_site_does_not_have'),
+            null,
+            \context_system::instance()
+        );
+
+        $this->assertSame((int) $wanted->id, $resolved);
+    }
+
+    /**
+     * A pre-6.0 backup carries no reference at all, and resolves by name.
+     *
+     * Its prototypes are prototype *questions* in the bank, so `coderunnertype`
+     * is the only identifier in the file.
+     */
+    public function test_a_backup_with_no_reference_resolves_by_name(): void {
+        $repo = new \local_coderunner_manager\prototype_repository();
+        $wanted = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
 
         // A course context, because resolve_prototype_id() returns null
         // without one -- the name is resolved against a course's scope plus
         // the site's, and the system context is in no course.
         $course = $this->getDataGenerator()->create_course();
-        \restore_qtype_coderunner_plugin::set_v6_columns(
-            $data,
+
+        $resolved = \restore_qtype_coderunner_plugin::prototype_for_reference(
+            $this->reference(0, '', 'python3_mine'),
+            null,
             \context_course::instance($course->id)
         );
 
-        $this->assertSame((int) $wanted->id, (int) $data->prototypeid);
+        $this->assertSame((int) $wanted->id, $resolved);
+    }
+
+    /**
+     * A uuid this site does not have falls through to the name.
+     *
+     * Dropping that fall-through was proposed and rejected on 23 November: a
+     * prototype absent from the target site is usually one whose canonical name
+     * is there under a different identity -- a built-in that has been split, or
+     * a library installed rather than restored. Pinned as a test because it is
+     * a decision rather than a consequence, and because the exposure it leaves
+     * is recorded as a known limitation under M5.
+     */
+    public function test_a_uuid_this_site_does_not_have_falls_through_to_the_name(): void {
+        $repo = new \local_coderunner_manager\prototype_repository();
+        $wanted = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
+        $course = $this->getDataGenerator()->create_course();
+
+        $resolved = \restore_qtype_coderunner_plugin::prototype_for_reference(
+            $this->reference(999999, 'a-uuid-no-prototype-here-carries', 'python3_mine'),
+            null,
+            \context_course::instance($course->id)
+        );
+
+        $this->assertSame((int) $wanted->id, $resolved);
+    }
+
+    /**
+     * A reference that resolves to nothing leaves the question broken.
+     *
+     * Visible rather than silent: nothing here guesses, so the question reports
+     * itself broken at the point of use instead of grading against a prototype
+     * that is not its own.
+     */
+    public function test_a_reference_that_resolves_to_nothing_leaves_it_null(): void {
+        $course = $this->getDataGenerator()->create_course();
+
+        $this->assertNull(\restore_qtype_coderunner_plugin::prototype_for_reference(
+            $this->reference(999999, 'a-uuid-no-prototype-here-carries', 'a_type_nobody_has'),
+            null,
+            \context_course::instance($course->id)
+        ));
+    }
+
+    /**
+     * The walk leaves the prototype id for the after-restore stage.
+     *
+     * Nothing can be resolved while the questions are being read: within one
+     * question the question type's element comes before `local`, so a prototype
+     * at the question attachment point arrives after the question that needs
+     * it, and a prototype at the course attachment point is restored by a task
+     * that has not run. The column is therefore written null whatever the
+     * backup said, and `after_restore_question()` fills it in.
+     */
+    public function test_the_walk_leaves_the_prototype_for_the_after_restore_stage(): void {
+        $repo = new \local_coderunner_manager\prototype_repository();
+        $prototype = $repo->create('python3_mine', SITEID, new \qtype_coderunner\v6\override_set([], 'python3_mine'));
+
+        $data = (object) [
+            'coderunnertype' => 'python3_mine',
+            'prototypetype' => 0,
+            'prototypeid' => $prototype->id,
+            'prototypeuuid' => $prototype->uuid,
+            'penaltyregime' => '10, 20, ...',
+        ];
+
+        \restore_qtype_coderunner_plugin::set_v6_columns($data);
+
+        $this->assertNull($data->prototypeid, 'The backed-up id was carried over.');
     }
 
     /**
@@ -398,7 +492,7 @@ class restore_test extends \advanced_testcase {
             'penaltyregime' => '0, 10, 20, ...',
         ];
 
-        \restore_qtype_coderunner_plugin::set_v6_columns($data, \context_system::instance());
+        \restore_qtype_coderunner_plugin::set_v6_columns($data);
 
         $this->assertNull($data->prototypeid);
         $this->assertNull($data->overrides);
@@ -421,7 +515,7 @@ class restore_test extends \advanced_testcase {
             'prototypetype' => 0,
             'overrides' => json_encode($own),
         ];
-        \restore_qtype_coderunner_plugin::set_v6_columns($carried, \context_system::instance());
+        \restore_qtype_coderunner_plugin::set_v6_columns($carried);
         $this->assertSame($own, json_decode($carried->overrides, true), 'A real document was overwritten.');
 
         foreach (['', null] as $empty) {
@@ -431,7 +525,7 @@ class restore_test extends \advanced_testcase {
                 'overrides' => $empty,
                 'penaltyregime' => '0, 10, 20, ...',
             ];
-            \restore_qtype_coderunner_plugin::set_v6_columns($blank, \context_system::instance());
+            \restore_qtype_coderunner_plugin::set_v6_columns($blank);
             $decoded = json_decode($blank->overrides, true);
             $this->assertIsArray($decoded, 'An empty element was taken for a document.');
             $this->assertSame('0, 10, 20, ...', $decoded['penaltyregime']);

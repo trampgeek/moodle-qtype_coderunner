@@ -138,11 +138,8 @@ class restore_qtype_coderunner_plugin extends restore_qtype_plugin {
                 $data->grader = 'TemplateGrader';
             }
 
-            self::set_v6_columns(
-                $data,
-                \context_course::instance($this->get_task()->get_courseid())
-            );
-            $this->request_prototype_sweep_if_unresolved($data);
+            $this->record_prototype_reference($oldquestionid, $newquestionid, $data);
+            self::set_v6_columns($data);
 
             // Carried by the backup to resolve the prototype, and not a column
             // of this table, so it goes no further.
@@ -154,57 +151,298 @@ class restore_qtype_coderunner_plugin extends restore_qtype_plugin {
         // Nothing to remap if the question already existed.
     }
 
-    /** @var bool Whether this restore has already asked for the prototype sweep. */
-    protected bool $sweeprequested = false;
+    /**
+     * @var string The item name a question's prototype reference is recorded
+     *             under, for {@see after_restore_question()} to resolve.
+     */
+    const PROTOTYPE_REF_ITEM = 'qtype_coderunner_prototyperef';
 
     /**
-     * Ask for the prototype sweep when a restored question could not be
-     * resolved.
+     * Record what a question said its prototype was, for the after-restore stage.
+     *
+     * The question is written with a null `prototypeid` and the reference kept
+     * here instead, because nothing can be resolved yet. **Within one question
+     * the `qtype` element comes before `local`**, so a prototype at the question
+     * attachment point -- a site-level one, or another course's -- is restored
+     * *after* the question that needs it has been read; and a prototype at the
+     * course attachment point is restored by a task that has not run. By
+     * `after_restore_question()` both exist and both are mapped. Design
+     * section 9 has the orderings in full.
+     *
+     * `restore_dbops::set_backup_ids_record()` rather than `set_mapping()`,
+     * because only the low-level call takes the `info` payload and the
+     * reference is three values rather than one id. Core's own parser
+     * processors reach for it for the same reason.
+     *
+     * Nothing is recorded for a legacy prototype question: it is not a question
+     * with a prototype, so it has no reference to resolve.
+     *
+     * @param int $oldquestionid the question's id in the backup.
+     * @param int $newquestionid the question's id on this site.
+     * @param \stdClass $data the options row as the backup described it.
+     */
+    protected function record_prototype_reference(
+        int $oldquestionid,
+        int $newquestionid,
+        \stdClass $data
+    ): void {
+        if (($data->prototypetype ?? 0) != 0) {
+            return;
+        }
+
+        \restore_dbops::set_backup_ids_record(
+            $this->get_restoreid(),
+            self::PROTOTYPE_REF_ITEM,
+            $oldquestionid,
+            $newquestionid,
+            null,
+            (object) [
+                'prototypeid' => (int) ($data->prototypeid ?? 0),
+                'uuid' => (string) ($data->prototypeuuid ?? ''),
+                'coderunnertype' => (string) ($data->coderunnertype ?? ''),
+            ]
+        );
+    }
+
+    /**
+     * Point this restore's questions at their prototypes.
+     *
+     * Launched by the final task, after every other task has run
+     * (`restore_plan::execute_after_restore()`), so every prototype the backup
+     * carried exists and is mapped, at both attachment points. This is the
+     * stage design section 9 names, and why resolution is not attempted as each
+     * question is read.
+     *
+     * Only the questions this restore created are considered, because only
+     * those recorded a reference: a question matched to one already on the site
+     * keeps that one's prototype, and a real site has hundreds of permanently
+     * broken question versions -- 405 on the development site -- that a restore
+     * has no business deciding anything about.
+     *
+     * @return void
+     */
+    public function after_restore_question() {
+        global $DB;
+
+        $references = $this->recorded_prototype_references();
+        if (!$references) {
+            return;
+        }
+
+        $context = \context_course::instance($this->get_task()->get_courseid());
+        $linked = [];
+        $unresolved = false;
+
+        foreach ($references as $questionid => $reference) {
+            $prototypeid = self::prototype_for_reference(
+                $reference,
+                $this->mapped_prototype_id($reference),
+                $context
+            );
+            if ($prototypeid === null) {
+                $unresolved = true;
+                continue;
+            }
+            $DB->set_field(
+                'question_coderunner_options',
+                'prototypeid',
+                $prototypeid,
+                ['questionid' => $questionid]
+            );
+            $linked[] = $questionid;
+        }
+
+        // The rows were written straight to the table, so nothing has told core
+        // these questions changed and any cached resolution still says broken.
+        \qtype_coderunner\v6\question_cache::uncache($linked);
+
+        if ($unresolved) {
+            $this->request_prototype_sweep();
+        }
+    }
+
+    /**
+     * The references recorded during the walk, by this site's question id.
+     *
+     * Read back from `backup_ids_temp` rather than kept in a property, because
+     * the instance that recorded them need not be the instance asking: the
+     * table is keyed by the restore id, which every instance in the restore
+     * shares. Core's own steps read it the same way, and decode `info` with the
+     * same call.
+     *
+     * @return \stdClass[] reference objects, keyed by this site's question id.
+     */
+    protected function recorded_prototype_references(): array {
+        global $DB;
+
+        $rows = $DB->get_records('backup_ids_temp', [
+            'backupid' => $this->get_restoreid(),
+            'itemname' => self::PROTOTYPE_REF_ITEM,
+        ]);
+
+        $references = [];
+        foreach ($rows as $row) {
+            $references[(int) $row->newitemid] =
+                (object) \backup_controller_dbops::decode_backup_temp_info($row->info);
+        }
+        return $references;
+    }
+
+    /**
+     * What Moodle's id mapping says the backed-up prototype became here.
+     *
+     * The manager writes a mapping for every prototype it restores or adopts,
+     * and `get_mappingid()` reads `backup_ids_temp` by restore id and item
+     * name -- so this side needs no `annotate_ids()` of its own to use it. That
+     * is why the question's `prototypeid` travels unannotated: it is a key into
+     * the manager's mappings rather than an id for the framework to rewrite in
+     * place, which it would not do anyway. Moodle remaps a field only where a
+     * plugin asks it to, on both sides, because nothing else can know which
+     * integers are foreign keys.
+     *
+     * @param \stdClass $reference the recorded reference.
+     * @return int|null the local prototype id, or null if this restore carried
+     *      no such prototype.
+     */
+    protected function mapped_prototype_id(\stdClass $reference): ?int {
+        if ((int) ($reference->prototypeid ?? 0) === 0) {
+            return null;
+        }
+
+        $mapped = $this->get_mappingid(
+            \local_coderunner_manager\prototype_repository::BACKUP_ITEM,
+            (int) $reference->prototypeid,
+            false
+        );
+        return $mapped === false ? null : (int) $mapped;
+    }
+
+    /**
+     * The prototype a restored question should point at.
+     *
+     * Three routes, tried in order, each for a case the one before it cannot
+     * reach.
+     *
+     * **The id mapping**, for a prototype the backup carried -- which is every
+     * prototype the backed-up course owns and every one its questions borrow,
+     * both attachment points being written. It is what design section 9
+     * specifies and it is authoritative: an identity rather than a description,
+     * so it survives a name this restore had to suffix, which a name-based link
+     * cannot. Nothing validates it against the uuid, because there is no
+     * raw id here to doubt -- the manager wrote the mapping from the same
+     * backup record this uuid was joined from.
+     *
+     * **The uuid**, for a prototype the backup deliberately did not carry: a
+     * built-in, whose uuid is derived from its canonical name (decision 23) and
+     * so is the same on every site. `find_one_by_uuid()` rather than a match
+     * count, so that this picks the prototype the manager's own restore would
+     * adopt -- the same function, the same scope tie-break, one answer.
+     *
+     * **The name**, for a backup carrying no reference at all. A pre-6.0 backup
+     * is the case that needs it: it has no prototype records and no uuid, its
+     * prototypes being prototype *questions* in the bank, so `coderunnertype`
+     * is the only identifier in the file. It also catches a question that was
+     * already broken where it was backed up from, which is what CodeRunner 5
+     * did with every question and what the migration sweep still does.
+     *
+     * The name is reached from a uuid that matched nothing too. Dropping that
+     * fall-through was proposed and rejected on 23 November: a prototype absent
+     * from the target site is usually one whose canonical name is there under a
+     * different identity, and the author's reading is that an edited site
+     * prototype should only be tweaking memory limits and timeouts. The
+     * exposure it leaves -- a cross-site restore finding an unrelated site
+     * prototype of the same name -- is recorded as a known limitation under M5.
+     *
+     * A reference that resolves to nothing leaves the id null, so the question
+     * reports itself broken at the point of use rather than grading against a
+     * prototype that is not its own.
+     *
+     * Static, and taking the mapped id rather than looking it up, so that each
+     * route can be tested on its own; `after_restore_question()` is the only
+     * caller that has a restore to ask.
+     *
+     * @param \stdClass $reference the recorded reference: the backed-up
+     *      prototype id, its uuid, and the question's type name.
+     * @param int|null $mappedid what the id mapping said, or null where this
+     *      restore carried no such prototype.
+     * @param \context $context the context whose course resolves a name.
+     * @return int|null the prototype's local id, or null if nothing matched.
+     */
+    public static function prototype_for_reference(
+        \stdClass $reference,
+        ?int $mappedid,
+        \context $context
+    ): ?int {
+        $repository = new \local_coderunner_manager\prototype_repository();
+
+        if ($mappedid !== null) {
+            if ($repository->get($mappedid) === null) {
+                // Impossible from any backup, however edited: the manager maps
+                // a prototype it has just created or just found, so the row is
+                // there. Reaching this means something deleted it mid-restore,
+                // which no data can describe and no fallback should paper over.
+                throw new \coding_exception(
+                    'A restored prototype mapping points at no prototype',
+                    "mapped prototype id {$mappedid}"
+                );
+            }
+            return $mappedid;
+        }
+
+        $uuid = (string) ($reference->uuid ?? '');
+        if ($uuid !== '') {
+            $coursecontext = $context->get_course_context(false);
+            $byuuid = $repository->find_one_by_uuid(
+                $uuid,
+                $coursecontext ? (int) $coursecontext->instanceid : 0
+            );
+            if ($byuuid !== null) {
+                return (int) $byuuid->id;
+            }
+        }
+
+        return (new qtype_coderunner())->resolve_prototype_id(
+            (string) ($reference->coderunnertype ?? ''),
+            $context
+        );
+    }
+
+    /**
+     * Ask for the prototype sweep, because a question did not resolve.
      *
      * A pre-6.0 backup carries its course's own prototype *questions*, and
      * those become prototypes in the manager only when the install task next
      * runs. Until then there is nothing of their name to resolve against, so
      * every question in the restored course that is built on one arrives
-     * broken. The task fixes both halves in the right order — it snapshots the
+     * broken. The task fixes both halves in the right order -- it snapshots the
      * prototype questions, then sweeps the questions whose prototype id is
-     * null — but nothing was asking it to run: it is queued by the manager's
+     * null -- but nothing was asking it to run: it is queued by the manager's
      * install and upgrade steps alone, so on a site that is not being upgraded
      * the restored course stayed broken indefinitely.
      *
-     * Asked only when a question actually failed to resolve, so a restore
-     * whose prototypes are all present queues nothing, and at most once per
-     * restore. The flag is an instance property rather than a static because
-     * this object belongs to the restore: a static would be shared with every
-     * other restore in the same request, and asking twice is harmless anyway
-     * — `queue_adhoc_task()` is told to check for an existing copy, so the
-     * flag saves a query rather than preventing a duplicate.
+     * Asked only when a question actually failed to resolve, so a restore whose
+     * prototypes are all present queues nothing. Asked here rather than as each
+     * question is written, which is where it used to be: during the walk
+     * "unresolved" means only "not resolved yet", and for a course's own
+     * prototypes it always did.
      *
-     * @param \stdClass $data the options row, after its columns are set.
+     * @return void
      */
-    protected function request_prototype_sweep_if_unresolved(\stdClass $data): void {
-        if ($data->prototypeid !== null || $this->sweeprequested) {
-            return;
-        }
-        $this->sweeprequested = true;
+    protected function request_prototype_sweep(): void {
         \local_coderunner_manager\prototype_installer::queue_migration();
     }
 
     /**
      * Set the CodeRunner 6 columns on an options row being restored.
      *
-     * **The prototype id is re-resolved, never carried over.** It is a local
-     * id and Moodle does not remap ids by itself, so the backed-up one would
-     * point the question at whatever prototype holds that id here: right by
-     * accident on the same site, silently wrong across sites. It is discarded
-     * and the prototype found by name instead, which is the boundary-code name
-     * lookup the design allows for restore and which works on the same site
-     * and across sites alike whenever the target course can see a prototype of
-     * that name. When it cannot, the question is left with a null prototype id
-     * and reports itself broken, which is visible rather than silent.
-     *
-     * M5 adds matching by the backed-up id and by the prototype uuid, for the
-     * cases a name cannot settle: an ambiguous name, or a prototype that
-     * travelled in the backup itself.
+     * **The prototype id is deliberately left null.** It is resolved in
+     * `after_restore_question()`, where every prototype the backup carried
+     * exists and is mapped: {@see record_prototype_reference()} for why nothing
+     * can be resolved during the walk, and {@see prototype_for_reference()} for
+     * the routes. Carrying the backed-up id over would be worse than writing
+     * nothing, because it is the exporting site's own integer and points at
+     * whatever holds that id here -- right by accident on the same site,
+     * silently wrong across sites.
      *
      * **A pre-6.0 backup has no overrides document, and must be given one
      * here.** Its settings are in the CodeRunner 5 columns beside it, where
@@ -229,59 +467,8 @@ class restore_qtype_coderunner_plugin extends restore_qtype_plugin {
      * explicit marker. So emptiness is tested rather than presence.
      *
      * @param \stdClass $data the options row, modified in place.
-     * @param \context $context the context whose course resolves a name.
      */
-    /**
-     * The prototype a restored question should point at.
-     *
-     * Three routes, narrowest first.
-     *
-     * **The backed-up id, but only when the uuid agrees.** An id is local and
-     * Moodle does not remap these, so the backed-up one points at whatever
-     * holds that id here: right by accident on the same site, silently wrong
-     * across sites. Checking the uuid is what makes it safe to use, and it is
-     * the route that settles an ordinary same-site restore exactly.
-     *
-     * **The uuid alone**, for a prototype that was never in the backup because
-     * it lives in another course's bank or at site level, restored onto a site
-     * where it exists with a different id. Only when it identifies one
-     * prototype: the column is deliberately not unique -- a restore that
-     * cannot use the original creates a copy carrying the same identifier --
-     * so several matches say the site holds copies and nothing here can choose
-     * between them. The name is a better guide then, because it carries scope.
-     *
-     * **The name**, which is what the restore did before the uuid travelled,
-     * and still the only route for a pre-6.0 backup, which has no uuid at all.
-     *
-     * @param \stdClass $data the options row, as the backup described it.
-     * @param \context $context the context whose course resolves a name.
-     * @return int|null the prototype's local id, or null if nothing matched.
-     */
-    protected static function resolve_prototype(\stdClass $data, \context $context): ?int {
-        $uuid = (string) ($data->prototypeuuid ?? '');
-        $repository = new \local_coderunner_manager\prototype_repository();
-
-        if ($uuid !== '' && !empty($data->prototypeid)) {
-            $atthatid = $repository->get((int) $data->prototypeid);
-            if ($atthatid !== null && $atthatid->uuid === $uuid) {
-                return (int) $atthatid->id;
-            }
-        }
-
-        if ($uuid !== '') {
-            $matches = $repository->find_by_uuid($uuid);
-            if (count($matches) === 1) {
-                return (int) reset($matches)->id;
-            }
-        }
-
-        return (new qtype_coderunner())->resolve_prototype_id(
-            $data->coderunnertype,
-            $context
-        );
-    }
-
-    public static function set_v6_columns(\stdClass $data, \context $context): void {
+    public static function set_v6_columns(\stdClass $data): void {
         if (($data->prototypetype ?? 0) != 0) {
             // A legacy prototype question is not a question with a prototype:
             // it has nothing to inherit and nothing to override, and the
@@ -292,7 +479,7 @@ class restore_qtype_coderunner_plugin extends restore_qtype_plugin {
             return;
         }
 
-        $data->prototypeid = self::resolve_prototype($data, $context);
+        $data->prototypeid = null;
 
         if (($data->overrides ?? '') === '') {
             $data->overrides = json_encode(

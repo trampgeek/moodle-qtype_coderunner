@@ -12,7 +12,9 @@ A companion to `coderunner6-design.md` and `coderunner6-implementation-notes.md`
 
 Built and verified on the development site. Everything below is **committed and pushed**: the question type on its `Version6` branch of `github.com/trampgeek/moodle-qtype_coderunner`, and the manager as its own public repository, `github.com/trampgeek/moodle-local_coderunner_manager`. Pushed on 12 November so that a test server has a source to pull from; before that neither was pushed anywhere.
 
-**Where the work stands.** M0 to M4a and M6 are complete. M7 is complete through its fourth increment — the control inventory, the save path, the picker and the form itself — and has had seven rounds of review by its author, each recorded under that milestone. The prototype editor has now been used by an author too, and the four faults that came out of that are recorded under M6 and in M7's fourth round, since one of them was in the shared component and showed on both forms. What remains of M7 is increment 6 (Behat) and the part of M7's share of the removal inventory that turns out to belong with `update_question_types()`; see *What the fallbacks are really waiting for*, below. Increment 5 is otherwise done: ***Make prototype from this question*** and the **legacy prototype-question banner** are both built. Then M5, M8 and M9.
+**Where the work stands.** M0 to M4a and M6 are complete. M7 is complete through its fourth increment — the control inventory, the save path, the picker and the form itself — and has had seven rounds of review by its author, each recorded under that milestone. The prototype editor has now been used by an author too, and the four faults that came out of that are recorded under M6 and in M7's fourth round, since one of them was in the shared component and showed on both forms. **Increment 6 (Behat) is done**: the last run in the CI runner's workspace, build `749129` of 22 November, is 116 scenarios across three parallel processes with 115 passed, 1 skipped and **none failing**. What remains of M7 is the part of its share of the removal inventory that turns out to belong with `update_question_types()`; see *What the fallbacks are really waiting for*, below. Increment 5 is otherwise done: ***Make prototype from this question*** and the **legacy prototype-question banner** are both built.
+
+**M5 has met its exit criteria as of 28 November.** All seven restore scenarios have a test, the two that must assert on the identity hash rather than on the restore completing do so, and the last divergence from design section 9 -- a question's prototype resolved through Moodle's id mapping rather than by uuid during the walk -- is closed. What is left of it is recorded under the milestone and is deliberate or the author's: one uncovered cross-site name collision, and what the prototype library's import preview should show. **So what remains of 6.0 is M8, M9 and M7's removal-inventory tail.** This paragraph is the one a reader trusts first; if it disagrees with a dated entry below, the entry is right and this should be corrected.
 
 **Done, 13 November: no question is loaded without a chain.** The milestone's own correction said the no-chain fallbacks in `question.php` were not unreachable, because `resolve_inherited_fields()` returned early with `chainlayers` left null whenever `prototypeid` was empty. It no longer returns early: `record_own_chain_only()` records a chain of the question's own single layer for each of the three cases that resolve nothing — a legacy prototype question, which inherits nothing by definition; a question with no prototype id; and one whose stored chain cannot be resolved. `get_question_options()` does the same for a legacy prototype question, which it never passed to the resolver at all. All three then render from their own layer, which is what the CodeRunner 5 fallback computed for them anyway, by way of a five-table lookup. Five tests.
 
@@ -32,7 +34,9 @@ A null `templateparamslang` is deliberately recorded as the empty string rather 
 
 **The site-wide verifier run cannot settle that criterion on this database, and should not be asked to.** It reported 2857 of 6144 questions changed, and every large group traces to a prototype edited in the manager since the migration: 2444 on `sandbox` to `python3_scratchpad` v6, *Changed sandbox from explicit jobesandbox to DEFAULT*; 406 on `cputimelimitsecs,memlimitmb` to `python3` v3; 2 on `template` to `c_function` v3. That is the chain working, measured by a tool written for a freshly migrated database — the same trap recorded under M7's fourth round. The per-question check above is the interpretable form of the same question, and is what closed it.
 
-**Increment 6 (Behat) was taken off hold on 14 November** and is the last thing in M7. The expectation that a large proportion of the feature files would fail was right: 24 of the 35 died at their first form-filling step. It is a milestone-sized job rather than a tail, and the detail of where it stands is under M7 increment 6, below.
+**Increment 6 (Behat) was taken off hold on 14 November** and was the last thing in M7. The expectation that a large proportion of the feature files would fail was right: 24 of the 35 died at their first form-filling step, and it proved a milestone-sized job rather than a tail. **It is finished** -- green on 5.2 by 20 November, broken by the 5.3 upgrade, and green again since: build `749129` of 22 November is 115 passed, 1 skipped, none failing. The detail of how it got there is under M7 increment 6, below.
+
+**This paragraph and the one above it were stale until 27 November**, still reporting the 15 November scores of *99 passing, 9 failing* while the entry under M7 increment 6 had been kept current all along. A reader who trusted the summary -- which is what a summary is for -- concluded the suite was still the outstanding long pole and said so to the author, who had spent a long time making it pass. The lesson is the obvious one: a progress headline that is only ever written once is worse than none, and the runner's own build directories (`$WORKSPACE/$BUILD_ID/pretty*.txt`) are the cheap check that settles it.
 
 **The outstanding verifier item is narrower than it reads, and the whole-site run has already been done.** M3's exit criterion was verification reporting zero differences across every question on the development site, and it was met on 5 November on freshly migrated data. What M7 left outstanding is the half of increment 2's criterion that needed a form: does a question saved through the **new form's save path** resolve identically? That is one question, not twelve thousand, and it is still outstanding — see M7.
 
@@ -528,7 +532,7 @@ Three tests, two of which fail without the fix. What is asserted is the resolved
 
 The uuid is not a column of `question_coderunner_options`, so it cannot travel through `extra_question_fields()` the way `prototypeid` does. It is added by changing the options element from `set_source_table()` (`backup_qtype_coderunner_plugin.class.php:63`) to `set_source_sql()` with a left join to the prototypes table, which is a change to the backup format rather than to the column list. Because it is computed at backup time it is current by construction, which `coderunnertype` is not.
 
-**Done, 23 November: the manager's restore side, and why name fallback stays.** The course backup wrote prototypes and their whole version history into `course.xml` and nothing read it back; `restore_local_coderunner_manager_plugin` now does. An arriving prototype is matched by uuid anywhere on the site and **reused, never copied** -- which is what keeps it consistent with the question side, since `restore_qtype_coderunner_plugin::resolve_prototype()` runs in the root task and prefers the backed-up id when the uuid agrees, so on a same-site restore the questions are already pointing at the originals before this code runs. Copies would be orphans. Only when there is no match is the prototype created, in the target course, with its version numbering as backed up and each version's `overrides` kept as the exact stored JSON -- `prototype_repository::restore_prototype()`, so that every write to the two tables still goes through the repository. A name that clashes is suffixed by `free_name()`, generalised out of `stock_name()`, rather than failing a restore that is otherwise fine.
+**Done, 23 November: the manager's restore side, and why name fallback stays.** The course backup wrote prototypes and their whole version history into `course.xml` and nothing read it back; `restore_local_coderunner_manager_plugin` now does. An arriving prototype is matched by uuid anywhere on the site and **reused, never copied** -- which is what keeps it consistent with the question side, since `restore_qtype_coderunner_plugin::resolve_prototype()` runs in the root task and prefers the backed-up id when the uuid agrees, so on a same-site restore the questions are already pointing at the originals before this code runs. Copies would be orphans. (**Superseded 28 November**, below: the question side no longer resolves anything while the questions are being read, and `resolve_prototype()` is gone. Reuse still keeps the two sides consistent, but by a stronger route -- it is recorded as an id mapping, and the mapping is what the question side resolves through.) Only when there is no match is the prototype created, in the target course, with its version numbering as backed up and each version's `overrides` kept as the exact stored JSON -- `prototype_repository::restore_prototype()`, so that every write to the two tables still goes through the repository. A name that clashes is suffixed by `free_name()`, generalised out of `stock_name()`, rather than failing a restore that is otherwise fine.
 
 Three things the writing turned up, none of them guessable from the plan:
 
@@ -538,11 +542,13 @@ Three things the writing turned up, none of them guessable from the plan:
 
 **Linking is narrowed to the prototypes the restore brought.** The root task restores questions before the course task restores prototypes, so a question built on its own course's prototype is stored broken and only `after_restore_question()` can fix it. That stage matches by name -- the same rule that failed earlier, retried -- but **only over the prototypes this restore created or reused**, read back from the `backup_ids_temp` mappings. The question type's resolver searches a course's and the site's whole scope, which is right when a question is saved and wrong here: it would let a cross-site restore link every question to an unrelated site prototype that merely shares a name.
 
-**The name fallback in `resolve_prototype()` is kept, after review on 23 November.** Dropping it when a uuid is present was proposed and rejected, and the author's objection is the decisive one: a quiz-only restore (`TYPE_1ACTIVITY`) has no course task, so `define_course_plugin_structure()` never runs, nothing restores a prototype at all, and the name is the only route there is. Removing it would break this milestone's seventh exit scenario outright. The cases where the fallback is safe were checked rather than assumed: same-site restores never reach it, because the uuid matches; a built-in always resolves by uuid; and a course-owned prototype restored into a *new* course has nothing to collide with, because `find_by_name_for_course()` sees only the target course's own scope and the site's.
+**The name fallback in `resolve_prototype()` is kept, after review on 23 November.** Dropping it when a uuid is present was proposed and rejected, and the author's objection is the decisive one: a quiz-only restore (`TYPE_1ACTIVITY`) has no course task, so `define_course_plugin_structure()` never runs, nothing restores a prototype at all, and the name is the only route there is. Removing it would break this milestone's seventh exit scenario outright. (**The decision stands; this reason for it does not.** The question connection point, built since, carries a quiz backup's prototypes, so a quiz-only restore does map them. The reason that stands is recorded with the 28 November entry below.) The cases where the fallback is safe were checked rather than assumed: same-site restores never reach it, because the uuid matches; a built-in always resolves by uuid; and a course-owned prototype restored into a *new* course has nothing to collide with, because `find_by_name_for_course()` sees only the target course's own scope and the site's.
 
-What that leaves is one narrow exposure, recorded as a known limitation with a test that pins it (`backup_restore_test::test_a_clashing_name_is_suffixed_rather_than_refused`): a cross-site restore, where the backup's uuid is absent on the target, **and** the target has a *site-scoped* prototype of the same name from a different lineage. The question is then linked to that prototype and graded against its template. The linking stage cannot correct it, because it only fills in a question with no prototype and matches on a name the suffix has changed. The fix, if it is ever wanted, is to record each restored question's backed-up uuid in `backup_ids_temp` -- the cross-plugin pattern section 1.4 already establishes -- and let `after_restore_question()` re-point a question whose uuid resolves to something other than what it points at; that would close the suffixed-name gap too, a uuid surviving a rename where a name does not. Deliberately not built: the author's reading is that an edited site prototype should only be tweaking memory limits and timeouts, which a check of the restored course picks up.
+What that leaves is one narrow exposure: a cross-site restore where the backup's uuid is absent on the target **and** the target has a *site-scoped* prototype of the same name from a different lineage. The question is then linked to that prototype and graded against its template. Deliberately not closed: the author's reading is that an edited site prototype should only be tweaking memory limits and timeouts, which a check of the restored course picks up.
 
-One premise worth correcting while it is fresh, because it shaped that discussion: **a prototype in another course travels only if it is an ancestor** of one of the backed-up course's own. `prototypes_for_course()` skips anything whose `courseid` is not the course being backed up, and only `collect_with_ancestors()` reaches outside it. A borrowed, non-ancestor prototype does not travel at all yet -- that is what the question connection point is for, and it is still the next increment.
+**The other half of that exposure is gone as of 28 November**, and the test that pinned it (`backup_restore_test::test_a_clashing_name_is_suffixed_rather_than_refused`) now asserts the opposite. It was a *prototype in the backup* whose name had to be suffixed on arrival: the question remembered the name it no longer carried, so neither the resolver nor the linking stage could reach it. Resolving through the id mapping reaches it by construction, because an id survives a rename where a name does not -- which was also the fix this paragraph proposed by another route, recording each question's backed-up uuid. What remains above is only the case where the backup carries no prototype to map.
+
+One premise worth correcting while it is fresh, because it shaped that discussion: **a prototype in another course travels only if it is an ancestor** of one of the backed-up course's own. `prototypes_for_course()` skips anything whose `courseid` is not the course being backed up, and only `collect_with_ancestors()` reaches outside it. A borrowed, non-ancestor prototype travels only through the question connection point, which was the next increment then and is built now (`test_a_borrowed_prototype_travels_with_the_question`).
 
 Four tests, round-tripping a real course through `backup_controller` and `restore_controller`: same-site reuse, cross-site creation with history and files and the linking stage, a chain restored as a chain, and the name clash above. The cross-site cases are simulated by taking the backup and then deleting the course and the prototype, which leaves the site in the state another site is in -- holding the backup and nothing it refers to.
 
@@ -674,6 +680,8 @@ will run -- the sequence is `asynchronous_copy_task::execute()`'s, which is the 
 it. And each new test was checked to fail with its subject neutered, which found that the import
 scenario exercises the *question type's* `resolve_prototype()` rather than the manager's course
 point: neutering the manager's uuid reuse leaves it passing, and neutering the resolver fails it.
+(No longer so since 28 November: resolution reads the mapping the manager writes, so neutering
+either half fails the test.)
 
 **The borrowed-bank scenario confirms the out-of-course file limitation**, which is now pinned by
 an assertion rather than left out: the borrowed prototype's rows travel and its support files do
@@ -869,7 +877,123 @@ The work decomposes into five pieces, in this order:
    adds no duplicate and no version.
 5. This note, replaced by what was built.
 
-`backup_local_coderunner_manager_plugin` with the course and question structures and write-once recording through `backup_ids_temp`; `restore_local_coderunner_manager_plugin` with both structure methods and linking in `after_restore_question()` per section 1.3; **excluding `/options/overrides` from the identity hash**, which is the first thing to do here and the smallest, and legacy conversion in `convert_backup_to_questiondata()`; then the single Moodle XML format, with each chain's definition carried once per file, and legacy prototype-question import. If attempts are pinned, this also carries the `recode_response()` extension of section 1.4 and backup of each prototype's whole version history.
+`backup_local_coderunner_manager_plugin` with the course and question structures and write-once recording through `backup_ids_temp`; `restore_local_coderunner_manager_plugin` with both structure methods and linking in `after_restore_question()` per section 1.3 (the linking ended up in the question type's own `after_restore_question()` instead -- see the 28 November entry below); **excluding `/options/overrides` from the identity hash**, which is the first thing to do here and the smallest, and legacy conversion in `convert_backup_to_questiondata()`; then the single Moodle XML format, with each chain's definition carried once per file, and legacy prototype-question import. If attempts are pinned, this also carries the `recode_response()` extension of section 1.4 and backup of each prototype's whole version history.
+
+**Done, 28 November: a question's prototype is resolved through the id mapping, in the
+after-restore stage.** The implementation had diverged from design section 9, which says in as
+many words that *new backups use the id mapping*: the manager did its half and the question type
+was given a uuid-based resolver instead of following it. Section 9 now also records the orderings
+the decision rests on, which it was silent about before.
+
+**What changed.** `process_coderunner_options()` no longer resolves anything. It **records the
+reference** -- the backed-up prototype id, its uuid and the question's type name -- through
+`restore_dbops::set_backup_ids_record()`, which is the only form of the call that takes an `info`
+payload, and writes the options row with a null `prototypeid`. The new
+`restore_qtype_coderunner_plugin::after_restore_question()` then resolves every recorded
+reference: `get_mappingid(prototype_repository::BACKUP_ITEM, ...)` first, then the uuid, then the
+name. It writes each column, uncaches the questions it wrote, and asks for the prototype sweep
+once if anything was left unresolved. `set_v6_columns()` keeps only the overrides conversion and
+no longer needs a context.
+
+**The manager's `after_restore_question()` is deleted**, with `prototypes_this_restore_brought()`.
+Its name-based retry existed for one case -- a question whose prototype came later in the plan --
+and the mapping settles that case exactly, where the retry could be defeated by a rename or by a
+name the restore had to suffix. The manager's restore side is now one job: restore or adopt each
+prototype, and map it.
+
+**What went with it was the retry's narrowing**, and that is a loss rather than a wash, so it is
+worth naming. The retry matched only over the prototypes *this restore brought*, which kept a
+cross-site restore from linking a question to an unrelated site prototype that merely shared a
+name. Nothing is narrowed now: a question with no reference at all reaches the name route over
+the target course's scope and the site's, which is `find_by_name_for_course()`'s rule and what
+CodeRunner 5, Moodle XML import and the migration sweep all use. Every question the retry used to
+catch is still caught -- by the mapping where the backup carried a prototype, by the name where it
+did not -- but the ones caught by name are now matched more widely. That widening is the exposure
+already recorded under *the name fallback*, and accepted there for the same reason. Its class comment said the question path had to be
+declared so that the linking stage would run; it is now `after_execute_question()`, which brings a
+question-point prototype's support files across, that the declaration keeps alive.
+
+**The divergence was in the timing more than in the route, which took a while to see.** The old
+resolver's uuid branch would have found a restored prototype perfectly well -- it simply ran
+during the walk, before the course task had restored anything, so the uuid matched nothing and
+control fell through to the name. Deferring is therefore the behaviour change; the mapping is what
+deferral makes available. Measured, by neutering `after_restore_question()` and running
+`backup_restore_test`: **10 of its 13 scenarios fail**, each with a null prototype id. The three
+that survive are the three that never resolve a question's prototype -- a prototype written once
+however many questions use it, a course deletion, and quiz duplication, which matches its
+questions to the ones already there and so writes no options row at all.
+
+**And the mapping is preferred over a uuid lookup at the same moment, although the two agree
+today.** They agree only because both sides call `find_one_by_uuid()` with the same course id --
+which is a coincidence of implementation, not a property. That function's last resort adopts a
+copy in an unrelated course, which `prototype_repository`'s own comment calls a choice rather than
+a necessity; if it or the manager's adoption rule ever changes, the mapping follows and a second
+search does not. One record of a decision, instead of two searches that happen to agree.
+`prototype_for_reference()` is static and takes the mapped id as an argument, so each route can be
+tested on its own, and `test_the_id_mapping_decides_wherever_the_other_routes_point` pins the
+precedence by handing it an impostor of the right name *and* a different uuid.
+
+**One claim in the plan for this was wrong, and it is the kind that matters.** "A 6.0 backup with
+neither mapping nor uuid" was called an impossible state deserving a `coding_exception`. It is
+reachable and ordinary: a question whose prototype has been deleted backs up with a null
+`prototypeid`, and the backup's left join then writes a null uuid beside it -- which is the state
+of 405 question versions on the development site. Throwing there would abort the course restore of
+any site with a broken question in it. So the only assertion is the one no data can describe: a
+mapping that points at a prototype row that is gone. Everything else that resolves to nothing
+leaves the id null, and the question reports itself broken at the point of use.
+
+**The name route is reached from "no reference at all" rather than from "a legacy backup",** which
+needs no discriminator and is why there is none. It covers a pre-6.0 backup, whose prototypes are
+prototype *questions* in the bank so that `coderunnertype` is the only identifier in the file, and
+equally a question that was already broken where it was backed up from -- which is what
+CodeRunner 5 did with every question and what the migration sweep still does. Testing whether the
+backup carries a `prototypeuuid` *element* would have worked too, and was not used: it depends on
+Moodle writing an empty element for a null column, which is true but is a fact about the backup
+writer rather than about the data.
+
+**The fall-through from an unmatched uuid to the name is kept**, as the author decided on 23
+November. The reason recorded then -- that a quiz-only restore has no course task, so nothing
+restores a prototype and the name is the only route -- has since been made stale by the question
+attachment point, which carries a quiz backup's prototypes. The reason that stands is the
+substantive one: a prototype absent from the target site is usually one whose canonical name is
+there under a different identity, a built-in that has been split or a library installed rather
+than restored.
+
+**`request_prototype_sweep_if_unresolved()` is now `request_prototype_sweep()`**, asked once at
+the end of the stage. During the walk "unresolved" meant only "not resolved yet", and for a
+course's own prototypes it always did, so the old call fired on information that was never final.
+It is now asked on the answer.
+
+**Two comments were corrected the same day** because each had misled a reader into a wrong
+conclusion during this very discussion: `resolve_prototype()`'s claim that *Moodle does not remap
+these*, which reads as *no mapping is available* and is false -- `get_mappingid()` needs no
+annotation on the asking side, only a plugin that wrote the rows; and `find_one_by_uuid()`'s
+justification, which described a restore creating same-uuid copies that the code cannot produce,
+since it adopts whenever any copy exists anywhere and so can only fail to reuse when it is
+creating the first one. The duplicates its tie-break is for come from the manager's **import**,
+which deliberately does not look outside the scope being imported into.
+
+**Nine tests in `restore_test`** for the routes and the walk: the mapping winning over a contrary
+name and uuid; the backed-up id never used as an id, with an impostor holding it on this site; a
+mapping pointing at nothing raising `coding_exception`; the uuid resolving a prototype the backup
+did not carry; a backup with no reference resolving by name; an unmatched uuid falling through to
+the name; a reference that resolves to nothing leaving the column null; the walk leaving the
+column null whatever the backup said; and the two that were already there for a legacy prototype
+question and an empty overrides element.
+
+**Checked through the restore UI as well**, because every test above drives the controllers
+directly: `backup_and_restore.feature` backs a course up and restores it through the wizard, then
+opens the restored question's edit form and matches its fields. It passes, which it could not if
+the question arrived without a prototype -- the form would show *the prototype cannot be found*
+and no inherited field would have a value. The local Behat site had to be reinstalled first
+(`./runbehat --init`), outdated since the Moodle 5.3 upgrade.
+
+**And `test_a_clashing_name_is_suffixed_rather_than_refused` now asserts the opposite of what it
+used to.** It recorded a known limitation -- the question left pointing at an unrelated
+site-scoped prototype that merely shared the name, graded against its template -- and that
+limitation is closed: the question follows the prototype that travelled with it, under whatever
+name the suffix gave it. It is also the clearest evidence of the change end to end, because the
+name the question remembers is exactly the name the suffix took away.
 
 **Exit:** one test per scenario: same-site course restore, cross-site course restore, quiz duplication, course copy, course import, pre-6.0 legacy backup restore, and a quiz borrowing from another course's shared bank.
 
