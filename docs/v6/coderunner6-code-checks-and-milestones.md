@@ -880,6 +880,135 @@ The work decomposes into five pieces, in this order:
    adds no duplicate and no version.
 5. This note, replaced by what was built.
 
+6. **Agreed with the author 29 November, not yet built: a collision dialogue on prototype import,
+   an exportable built-in, and a way to reinstall the built-ins.** This came out of a real
+   lock-out, and the whole of it is recorded here because establishing it took a long conversation
+   and several wrong turns of mine.
+
+   **What happened.** The author set out to rebuild `db/builtin_PROTOTYPES.xml` as a *prototype*
+   export, since that file defines the built-ins. Some built-ins on the development site had been
+   edited, so the stock halves carry names like `python3 (stock)`, and those names could not be
+   edited back -- correctly, because the admin's own split copy holds the plain name. He then
+   deleted the built-ins that no questions used, intending to re-import them, and was told the
+   file *"holds only CodeRunner's built-in question types, which every CodeRunner site already
+   has, so there is nothing to import here"*. At that point there was no route back to the deleted
+   built-ins at all, let alone to their unedited form.
+
+   **Three separate faults, and only the first is about collisions.**
+
+   **a. A built-in cannot be exported.** `chain_transport::definitions_for()` skips every
+   prototype with `builtin` or `issitedefaults` set -- *including the leaf the author selected*.
+   Decision 34's exclusion is there so that a receiving site does not acquire a second copy of a
+   built-in it already has as an incidental **ancestor**; it was never meant to make a built-in
+   unexportable on purpose, and it means the exporter **cannot produce the file the author intends
+   to create**. The rule becomes: skip a built-in when it appears as an ancestor, carry it when it
+   is explicitly in the selection. `prototype_export::file_for()` already knows the selection, so
+   it passes that down.
+
+   **b. A uuid collision never asks, and the content comparison has a bug.**
+   `prototype_import::classify()` does: uuid found **in this scope** (`find_in_scope_by_uuid`,
+   deliberately not another course's copy) -> `UNCHANGED` if the content matches, else `VERSION`,
+   adding a version to the local prototype and **keeping the local name**, the file's name
+   discarded; no uuid match but a name clash in scope -> `REFUSE`, and because a refusal anywhere
+   imports nothing, one such row aborts the whole file; otherwise `CREATE`. The preview reports
+   the outcome as a badge and offers **no choice at all**.
+
+   `unchanged_from()` compares the overrides, the summary and the documentation and **not the
+   support files**, with a comment pleading cost. **That is a plain bug**: in
+   `python3_scratchpad` nearly all the functionality is in the support files, which change while
+   everything else stays put. (My "compare content hashes rather than bytes" was beside the point
+   and the author rejected it: the incoming files arrive base64 in the XML and have to be decoded
+   either way. The comparison is cheap because it is one prototype's files -- though note it fires
+   on *every* row when a newer release of a library is imported over an older one, which is
+   decision 32's main use case, so "rare" is wrong even though "cheap" is right.)
+
+   **What to build**, as the author set it out:
+
+   1. On a uuid collision, compare the content **and the support files**.
+   2. If identical, report that this prototype was skipped, and why.
+   3. If different, report that it differs -- at minimum both version numbers, more if it is cheap
+      -- and offer three choices: **skip**, **import as a new version**, or **import as a
+      brand-new question type** with a different name and a new uuid.
+   4. Built-ins go through the same process, with one difference: choosing *new version* splits the
+      built-in first, appending ` (stock) ` to the existing one exactly as an admin's edit does.
+
+   **The semantics the author settled**, which are also what the code already does, so the wording
+   describes the mechanism rather than fighting it: *new version* means existing children inherit
+   from the new version; *brand new* loses all descendants, because a child's definition names its
+   parent by uuid and a brand-new parent has a fresh one. He considered and **declined** any extra
+   wording about that, on the grounds that the prototype tree makes the outcome immediately
+   obvious. Wording generally is "just language decisions" and can be tweaked over time.
+
+   **c. There is no way to reinstall the built-ins.** `queue_migration_if_needed()` is called from
+   the manager's `db/install.php` and `db/upgrade.php` and nowhere else, and its criterion is
+   "prototype tables empty **or** some question has a null `prototypeid`" -- so after deleting
+   *some* built-ins neither holds and even a plugin upgrade will not queue it.
+   `install_builtins()` would recreate exactly what is missing, idempotently, and has no caller an
+   administrator can reach. A *reinstall the built-ins* action is a thin wrapper over it, and is
+   the thing that would actually have rescued the author.
+
+   **Two decisions recorded as proposed rather than agreed**, because they were raised and not
+   ruled on:
+
+   - **An imported definition over a split built-in pins everything.** A definition carries a full
+     override set, so storing it as the child layer over stock leaves stock decorative -- the
+     opposite of what the parent relationship buys a hand-edit, where a thin child layer is the
+     point. Either accept that, or diff the import against stock to keep the layer thin. My lean:
+     store as-is, because an import is a wholesale statement and inferring intent from it would be
+     guessing.
+   - **Keep deriving built-in uuids from the canonical name** (decision 23) once the file is a
+     prototype export carrying `<uuid>` explicitly, and treat the file's uuid as informational.
+     Otherwise there are two sources for one fact and a hand-edit of the file silently forks every
+     site's built-ins.
+
+   **Facts worth not re-deriving.**
+
+   - **Summary and documentation are language strings, not file content.** `builtin_summary()`
+     reads `qtype_<name>_summary` and `builtin_documentation()` reads `qtype_<name>`, both from
+     the *question type's* lang file, and the installer calls them whatever the file says. All 19
+     summary strings exist; on 29 November all 9 built-ins still on the development site matched
+     their string exactly, and the 10 deleted ones' strings are still there, so a reinstall
+     restores their summaries too. **They should stay in the lang file**: a prototype export does
+     carry `<summary>` and `<documentation>`, and moving them into it would take 38 pieces of
+     English out of AMOS and stop them being translatable. The author agreed. So "an export of the
+     built-ins does not capture the summaries" is correct behaviour, not a gap.
+   - **`split_builtin()` works the opposite way round from the obvious reading**, and anything
+     touching built-in collisions has to match it: the **stock copy is a new row**, taking the
+     built-in's uuid, the ` (stock) ` name and the `builtin` flag, while the row being edited
+     **keeps its id**, is given a fresh uuid, loses the flag and becomes a **child of stock**.
+     Questions refer to prototypes by id, so nothing is re-pointed, and the admin's layer sits
+     over stock so later releases still flow through.
+   - **Importing onto a built-in without splitting is futile.** `install_builtins()` restores an
+     edited built-in on the next upgrade, which `prototype_installer_test` asserts. The split is
+     what makes an import survive, not a consistency flourish.
+   - **`find_builtin_by_name()` is the way back** for a built-in whose uuid predates the derived
+     scheme, and it matches either the plain or the ` (stock) ` form, but only while the row is
+     still flagged built-in.
+   - **Core's question import can never carry this dialogue**, which was asked directly and is
+     worth keeping straight: `import_from_xml()` has no way to say *handled, nothing wanted* -- a
+     falsy return means *not my type*, ending in `xmltypeunsupported` and aborting under the
+     default *Stop on error* -- and `$result->notice` is worse, because `importprocess()` returns
+     inside its own loop and abandons the rest of the file while reporting success. The dialogue
+     is possible only in the manager's own import page, which already has the right shape:
+     `plan()` and `apply()` are two requests with the file waiting in the author's draft area, and
+     `apply()` re-plans rather than trusting the preview.
+   - **`db/builtin_PROTOTYPES.xml` is still a Moodle XML question export** -- `<quiz>`, a category
+     element, 19 questions with `prototypetype` 1 -- carrying no uuids, no summaries and no chain.
+     Its format is **now free to change**, which is open question 24 and M9's to settle: the
+     CodeRunner 5 importer that was the only reason for the shape went on 28 November. The author
+     intends to rewrite it as a prototype export, which needs (a) first. M9 warns against changing
+     the format twice: splitting the template-parameter variants into separate prototypes and
+     declaring parameter definitions (design section 6) are named as the same pass.
+   - **The file lives in the question type and its reader in the manager**
+     (`prototype_installer::read_builtin_definitions()` reads `$CFG->dirroot .
+     '/question/type/coderunner/db/builtin_PROTOTYPES.xml'`), so a format change moves both
+     plugins together, manager pushed first.
+
+   **Sequence agreed with the author:** (a) the export fix, (b) the file comparison, (c) the
+   three-way dialogue, (d) the reinstall action -- then commit *and push* both plugins, because he
+   will pull onto the test server once and then export the full set of built-ins there, where none
+   are edited, and import that file into the development site as the round-trip test.
+
 `backup_local_coderunner_manager_plugin` with the course and question structures and write-once recording through `backup_ids_temp`; `restore_local_coderunner_manager_plugin` with both structure methods and linking in `after_restore_question()` per section 1.3 (the linking ended up in the question type's own `after_restore_question()` instead -- see the 28 November entry below); **excluding `/options/overrides` from the identity hash**, which is the first thing to do here and the smallest, and legacy conversion in `convert_backup_to_questiondata()`; then the single Moodle XML format, with each chain's definition carried once per file, and legacy prototype-question import. If attempts are pinned, this also carries the `recode_response()` extension of section 1.4 and backup of each prototype's whole version history.
 
 **Done, 28 November: a question's prototype is resolved through the id mapping, in the
