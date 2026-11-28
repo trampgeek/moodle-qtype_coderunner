@@ -1656,14 +1656,46 @@ and the chain from the question's current columns, which is what the authoring f
 not collected is still read live, so assigning to it after the fact works as it did. Worth knowing
 before writing another test that mutates a question in place.
 
-**The suite is about three times slower**, and that is the accepted price rather than a fault to
-fix. `install_builtins()` runs in each test's `setUp()` -- nineteen prototypes, two tables -- where
-`update_question_types()` returned immediately under `PHPUNIT_TEST` and the base classes called its
-inner function instead. Baking the prototypes into the base dataset `init.php` builds would make it
-free, and `install_prototypes::execute()` already records the decision not to: no test could then
-exercise a first install, and every test would inherit whatever the shipped file happened to
-contain. The flag that appeared to cache the install across tests, `$prototypesinstalled`, never
-worked, so this cost was always going to arrive with the conversion.
+**The suite is not measurably slower, and an earlier version of this paragraph said it was three
+times slower.** That claim was never measured: it was inferred from watching the progress dots
+during the conversion, when the base classes were installing the CodeRunner 5 prototype *questions*
+**and** the manager's built-ins, which is a state that existed only mid-change. Timed properly, on
+this machine:
+
+| Run | Tests | Time |
+| --- | --- | --- |
+| Before the conversion | 462 | 5:22 |
+| After, first green run | 462 | 5:08 |
+| After, with the pylint tests gone | 459 | 6:16 |
+
+The spread between runs is larger than any difference the conversion made, which is unsurprising:
+much of the suite waits on Jobe over the network. `install_builtins()` in each `setUp()` is nineteen
+prototypes and about forty rows, and it does not show.
+
+For scale, since both halves have to run for a full test: the manager's suite is **0:40**, so
+PHPUnit is under seven minutes all told, and Behat is the expensive half -- the CI runner's build
+`749129` took **27 minutes** of wall clock over three parallel processes, about 51 minutes of work,
+for 116 scenarios.
+
+The wrong figure mattered, because it was the premise of a proposal to install the built-ins from
+`local_coderunner_manager`'s `db/install.php` so that they would land in the base dataset. That
+proposal was dropped on its own merits -- see below -- but it should never have been raised, because
+the cost it was trading against did not exist. Measure before trading a live-site risk against a
+development inconvenience.
+
+**And the proposal was unsafe as well as unnecessary**, which is worth recording so that it is not
+raised a third time. Putting `install_builtins()` in `db/install.php` runs it *after* the version
+savepoint (section 3.6), so a failure there is never retried -- and the mitigation offered for that,
+"the queued task is the retry", does not hold: a failed install step leaves the upgrade pending, and
+`\core\cron::run_main_process()` exits immediately while `moodle_needs_upgrading()`
+(`lib/classes/cron.php:70`), so cron cannot run the task. The site would be left with the plugin
+recorded at its version, no prototypes, a pending upgrade and no cron at all. Two smaller reasons
+point the same way: `purge_all_caches()` runs at the *end* of `upgrade_plugins()`, and
+`install_builtins()` **stores** text it reads through `get_string()` -- each built-in's
+documentation, and Site defaults' name and summary from a language file whose plugin is installing
+in that very run -- written once and never revisited; and M4a's exercised upgrade reports the
+built-ins as part of one cron operation, which would start reporting "0 created" on every upgraded
+site.
 
 | To remove | Last caller goes in |
 | --- | --- |
