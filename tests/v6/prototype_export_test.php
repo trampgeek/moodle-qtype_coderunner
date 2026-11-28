@@ -489,6 +489,83 @@ final class prototype_export_test extends \advanced_testcase {
     }
 
     /**
+     * A built-in the author selected is carried, ancestor or not.
+     *
+     * Decision 34 keeps a built-in out of a file where it is an *incidental
+     * ancestor*, because the receiving site has its own copy and would acquire
+     * a second. Applied to the selection itself it made a built-in
+     * unexportable on purpose, which is not a saving but a missing feature:
+     * `db/builtin_PROTOTYPES.xml` is the definition of the built-ins and is to
+     * become a prototype export, and the author who went looking for that file
+     * was told there was nothing in it to export.
+     */
+    public function test_a_selected_builtin_is_carried(): void {
+        $builtin = $this->repo->create(
+            'a_builtin',
+            SITEID,
+            new override_set(['template' => 'BUILT-IN TEMPLATE'], 'a_builtin'),
+            null,
+            '',
+            '',
+            true
+        );
+
+        $xml = prototype_export::file($builtin, $this->repo);
+
+        $this->assertStringContainsString("<prototypeuuid>{$builtin->uuid}</prototypeuuid>", $xml);
+        $this->assertStringContainsString(
+            "<uuid>{$builtin->uuid}</uuid>",
+            $xml,
+            'A built-in asked for by name is the subject of the file and has to travel.'
+        );
+        $this->assertStringContainsString('BUILT-IN TEMPLATE', $xml);
+    }
+
+    /**
+     * The same built-in, reached as an ancestor, still does not travel.
+     *
+     * The two halves of the rule in one test, because what separates them is
+     * the selection and nothing else: the child is asked for, the built-in is
+     * merely above it.
+     */
+    public function test_an_unselected_builtin_ancestor_is_not_carried(): void {
+        $builtin = $this->repo->create(
+            'a_builtin',
+            SITEID,
+            new override_set(['template' => 'BUILT-IN TEMPLATE'], 'a_builtin'),
+            null,
+            '',
+            '',
+            true
+        );
+        $child = $this->repo->create(
+            'child_of_builtin',
+            $this->courseid,
+            new override_set(['penaltyregime' => '10, 20, ...'], 'child_of_builtin'),
+            $builtin->id
+        );
+
+        $xml = prototype_export::file($child, $this->repo);
+
+        $this->assertStringNotContainsString(
+            "<uuid>{$builtin->uuid}</uuid>",
+            $xml,
+            'An incidental built-in ancestor must be left to the receiving site.'
+        );
+        $this->assertStringContainsString(
+            "<parentuuid>{$builtin->uuid}</parentuuid>",
+            $xml,
+            'The child still has to say which built-in it hangs from.'
+        );
+
+        // And selecting both carries it, once, with the child still hanging
+        // from it: the pair is the common case when a whole library is ticked.
+        $both = prototype_export::file_for([$child, $builtin], $this->repo);
+        $this->assertSame(1, substr_count($both, "<uuid>{$builtin->uuid}</uuid>"));
+        $this->assertStringContainsString("<parentuuid>{$builtin->uuid}</parentuuid>", $both);
+    }
+
+    /**
      * A prototype file fed to Moodle's own question import lands in the
      * manager, and does so idempotently.
      *

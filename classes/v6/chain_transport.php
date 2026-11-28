@@ -80,12 +80,16 @@ class chain_transport {
      * @param int $prototypeid the leaf of the chain, or 0 for none.
      * @param \qformat_xml $format the format writing the file.
      * @param prototype_repository|null $repo the repository to read through.
+     * @param int[] $selectedids the prototypes the author asked for by name,
+     *      whose built-ins travel rather than being left to the far side. A
+     *      question export passes none: see {@see definitions_for()}.
      * @return string the XML, or '' if there is nothing to write.
      */
     public static function write_for_prototype(
         int $prototypeid,
         \qformat_xml $format,
-        ?prototype_repository $repo = null
+        ?prototype_repository $repo = null,
+        array $selectedids = []
     ): string {
         if ($prototypeid === 0) {
             return '';
@@ -99,7 +103,7 @@ class chain_transport {
 
         $expout = "    <prototypeuuid>{$leaf->uuid}</prototypeuuid>\n";
 
-        $definitions = self::definitions_for($prototypeid, $repo);
+        $definitions = self::definitions_for($prototypeid, $repo, $selectedids);
         $state = self::state_for($format);
         $towrite = [];
         foreach ($definitions as $definition) {
@@ -122,23 +126,39 @@ class chain_transport {
      * Root first because an import creates parents before children, and the
      * file's order is the only ordering it has.
      *
-     * Built-ins and *Site defaults* are excluded (decision 34). A built-in is
-     * found on the far side by uuid, which is derived from its canonical name
-     * and so is the same on every site; *Site defaults* is found by its flag,
-     * since the installer gives each site's copy a random uuid. Carrying either
-     * would mean a receiving site acquiring a second copy of a prototype it
-     * already has.
+     * **A built-in is excluded where it is an ancestor, and carried where it
+     * was asked for.** Decision 34 excludes it so that a receiving site does
+     * not acquire a second copy of a built-in it already has as an incidental
+     * ancestor -- it is found there by uuid, which is derived from its
+     * canonical name and so is the same on every site. That was never meant to
+     * make a built-in unexportable *on purpose*, and while it did, the
+     * exporter could not produce the one file the built-ins most need to be
+     * written to: `db/builtin_PROTOTYPES.xml` is the definition of the
+     * built-ins, and a prototype export is what it is to become. So the
+     * selection is passed down from {@see prototype_export::file_for()}, which
+     * is the only caller that has one, and a built-in in it travels whole.
+     *
+     * *Site defaults* is excluded either way, and is not selectable: each
+     * site's copy has its own random uuid, so it is found on the far side by
+     * its flag alone and a carried copy could only ever be a duplicate.
+     * `export.php` refuses it before this is reached.
      *
      * @param int $prototypeid the leaf of the chain.
      * @param prototype_repository|null $repo the repository to read through.
+     * @param int[] $selectedids the prototypes the author asked for by name.
      * @return array of definition objects, root first.
      */
-    public static function definitions_for(int $prototypeid, ?prototype_repository $repo = null): array {
+    public static function definitions_for(
+        int $prototypeid,
+        ?prototype_repository $repo = null,
+        array $selectedids = []
+    ): array {
         $repo ??= new prototype_repository();
         $definitions = [];
+        $selected = array_flip($selectedids);
 
         foreach ($repo->chain_prototypes($prototypeid) as $prototype) {
-            if ($prototype->builtin || $prototype->issitedefaults) {
+            if ($prototype->issitedefaults || ($prototype->builtin && !isset($selected[$prototype->id]))) {
                 continue;
             }
             $version = $prototype->currentversion;
@@ -355,7 +375,7 @@ class chain_transport {
         foreach ($chain as $definition) {
             $here = $repo->find_one_by_uuid($definition->uuid, $courseid);
             if ($here !== null) {
-                $differs = self::differing_settings($definition, $here);
+                $differs = self::differing_settings($definition, $here, $repo);
                 if ($differs !== null) {
                     $report['warnings'][] = $differs;
                 }
@@ -420,16 +440,27 @@ class chain_transport {
     /**
      * The warning for a local prototype whose settings differ from the file's.
      *
-     * Compared on the overrides alone, which are the settings a question
-     * actually resolves from; a difference of summary or documentation changes
-     * nothing a student or an author would run into. Decoded first, because two
-     * equal documents can be written in any key order.
+     * Compared on **the overrides and the support files**, which are what a
+     * question resolves from; a difference of summary or documentation changes
+     * nothing a student or an author would run into. The overrides are decoded
+     * first, because two equal documents can be written in any key order.
+     *
+     * The files were once left out of this, on the same mistaken grounds as in
+     * {@see prototype_import}, and by this method's own criterion they cannot
+     * be: `python3_scratchpad` keeps nearly all of its behaviour in its
+     * support files, so the prototype whose settings differ most consequentially
+     * was the one this said nothing about.
      *
      * @param object $definition the definition the file carried.
      * @param prototype $here the local prototype of the same uuid.
+     * @param prototype_repository $repo the repository to read through.
      * @return string|null the warning, or null if the two agree.
      */
-    private static function differing_settings(object $definition, prototype $here): ?string {
+    private static function differing_settings(
+        object $definition,
+        prototype $here,
+        prototype_repository $repo
+    ): ?string {
         $version = $here->currentversion;
         if ($version === null) {
             return null;
@@ -439,7 +470,7 @@ class chain_transport {
         $local = $version->overrides->to_array();
         ksort($incoming);
         ksort($local);
-        if ($incoming == $local) {
+        if ($incoming == $local && self::files_match($definition, $here, $version->id, $repo)) {
             return null;
         }
 
@@ -636,6 +667,61 @@ class chain_transport {
                 'filename' => $filename,
             ], base64_decode($file['#'] ?? ''));
         }
+    }
+
+    /**
+     * Whether a definition's support files are the ones a version already has.
+     *
+     * **Both import doors need this and there is one of it**, beside
+     * {@see write_files()}, which is the method it has to agree with: a file
+     * counts as already here only if what is here is what writing this
+     * definition would have produced.
+     *
+     * **Keyed by filename alone**, which is the identity the repository itself
+     * uses: `version_files()` keys by filename and `support_files_for()`
+     * merges a chain by filename, so two files of one name in different paths
+     * are not a thing a prototype can hold.
+     *
+     * Compared by content hash, `sha1` on both sides --
+     * `file_storage::hash_from_string()` on the incoming bytes and the
+     * `contenthash` column for the local ones, which is that same function
+     * applied when the file was stored. So **no file is read**: the incoming
+     * bytes have to be decoded whatever is compared, since they arrive base64
+     * inside the XML, and the local side is a column. A file whose name and
+     * content hash both match is the same file; nothing else a `stored_file`
+     * carries -- its author, its timestamps, its id -- survives the round trip
+     * or means anything on another site.
+     *
+     * @param object $definition the definition the file carried.
+     * @param prototype $here the local prototype.
+     * @param int $versionid the local version whose files to compare.
+     * @param prototype_repository $repo the repository to read through.
+     * @return bool true if the two sets are the same files.
+     */
+    public static function files_match(
+        object $definition,
+        prototype $here,
+        int $versionid,
+        prototype_repository $repo
+    ): bool {
+        $local = [];
+        foreach ($repo->version_files($here, $versionid) as $name => $file) {
+            $local[$name] = $file->get_contenthash();
+        }
+
+        $incoming = [];
+        foreach ($definition->files as $file) {
+            $name = $file['@']['name'] ?? '';
+            if ($name === '') {
+                continue;
+            }
+            $incoming[$name] = \file_storage::hash_from_string(base64_decode($file['#'] ?? ''));
+        }
+
+        ksort($local);
+        ksort($incoming);
+
+        return $local === $incoming;
     }
 
     /**

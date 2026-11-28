@@ -372,6 +372,63 @@ final class chain_import_test extends \advanced_testcase {
     }
 
     /**
+     * A local copy whose support files alone differ warns too.
+     *
+     * By this warning's own criterion -- the settings a question actually
+     * resolves from, which is why summary and documentation are left out of
+     * it -- a support file counts: `python3_scratchpad` keeps nearly all of
+     * its behaviour in its files, so a question arriving against a locally
+     * drifted copy of it is the case the warning most needs to cover, and was
+     * the one it was silent about.
+     */
+    public function test_differing_support_files_warn_but_import(): void {
+        $prototype = $this->repo->create(
+            'filebearing_type',
+            SITEID,
+            new override_set(['template' => 'UNCHANGED'], 'filebearing_type')
+        );
+        get_file_storage()->create_file_from_string([
+            'contextid' => $this->repo->file_contextid($prototype),
+            'component' => prototype_repository::COMPONENT,
+            'filearea' => prototype_repository::FILEAREA,
+            'itemid' => $prototype->currentversion->id,
+            'filepath' => '/',
+            'filename' => 'support.py',
+        ], "AS EXPORTED\n");
+        $xml = $this->export($this->make_question($prototype->id, 'filebearing_type'));
+
+        // Only the support file moves on: the overrides are untouched, so this
+        // is a difference the comparison can see only in the files.
+        $moved = $this->repo->save_new_version(
+            $prototype,
+            new override_set(['template' => 'UNCHANGED'], 'filebearing_type'),
+            $prototype->currentversion->parentid,
+            '',
+            '',
+            '',
+            []
+        );
+        get_file_storage()->create_file_from_string([
+            'contextid' => $this->repo->file_contextid($moved),
+            'component' => prototype_repository::COMPONENT,
+            'filearea' => prototype_repository::FILEAREA,
+            'itemid' => $moved->currentversion->id,
+            'filepath' => '/',
+            'filename' => 'support.py',
+        ], "AS IT IS NOW\n");
+
+        $target = (int) $this->getDataGenerator()->create_course()->id;
+        [$imported] = $this->import($xml, $target);
+
+        $this->assertSame(
+            $prototype->id,
+            $this->prototypeid_of($imported),
+            "The site's own prototype is still the one used."
+        );
+        $this->assertStringContainsString('filebearing_type', $this->notifications());
+    }
+
+    /**
      * Everything the notification queue has been told, as one string.
      *
      * @return string the queued messages.

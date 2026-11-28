@@ -208,17 +208,19 @@ final class prototype_import_test extends \advanced_testcase {
     }
 
     /**
-     * A file of built-ins says so, rather than claiming to hold nothing.
+     * A file of built-ins is a library like any other, and can rescue one.
      *
-     * The author exported three site prototypes, tried to import them and was
-     * told the file contained no prototypes. It holds three, and decision 34
-     * is why none of them is *defined* in it: a built-in is named by uuid and
-     * found on the receiving site, because carrying it would give that site a
-     * second copy of what it already has. So the file is perfectly good -- for
-     * a CodeRunner 5 site that lacks one of them -- and there is simply
-     * nothing for a CodeRunner 6 site to do with it.
+     * **This test asserted the opposite until 29 November**, and the lock-out
+     * it described is why: the author deleted the built-ins no question used,
+     * went to re-import the file he had exported of them, and was told it held
+     * only types every site already has. Nothing could bring them back.
+     *
+     * Decision 34's exclusion is about an *ancestor* -- a built-in that comes
+     * along incidentally, which the receiving site finds for itself -- and
+     * never about the prototype the author asked for. So a built-in in the
+     * selection travels, and a site missing it gets it back.
      */
-    public function test_a_file_of_builtins_says_so(): void {
+    public function test_a_file_of_builtins_can_be_imported(): void {
         $builtin = $this->repo->create(
             'a_builtin',
             (int) SITEID,
@@ -228,21 +230,45 @@ final class prototype_import_test extends \advanced_testcase {
             '',
             true
         );
+        $xml = prototype_export::file($builtin, $this->repo);
 
-        $plan = prototype_import::plan(prototype_export::file($builtin, $this->repo), $this->courseid);
+        // While this site still has it, the file says nothing new: the import
+        // must not manufacture a version of every built-in it is shown.
+        $plan = prototype_import::plan($xml, (int) SITEID);
+        $this->assertNull($plan['problem']);
+        $this->assertSame([prototype_import::UNCHANGED], array_column($plan['entries'], 'action'));
 
-        $this->assertSame(prototype_import::BUILTINS, $plan['problem']);
-        $this->assertSame(1, $plan['shipped'], 'The file names one prototype and defines none.');
-        $this->assertSame([], $plan['entries']);
+        // Deleted, as the author deleted the ones no question used.
+        $this->repo->delete($this->repo->find_by_name_for_course('a_builtin', (int) SITEID));
+
+        $plan = prototype_import::plan($xml, (int) SITEID);
+        $this->assertSame([prototype_import::CREATE], array_column($plan['entries'], 'action'));
+
+        $done = prototype_import::apply($xml, (int) SITEID);
+        $this->assertSame(['a_builtin'], $done['created']);
+        $this->assertSame(
+            'T',
+            $this->repo->chain_for(
+                $this->repo->find_by_name_for_course('a_builtin', (int) SITEID)->id
+            )->resolve()->get('template'),
+            'The built-in has to come back with its settings.'
+        );
     }
 
     /**
-     * A built-in beside a real prototype is counted, not silently dropped.
+     * A built-in reached as an ancestor is not in the plan at all.
      *
-     * The table would otherwise have fewer rows than the file has prototypes,
-     * and an author who counted them would wonder which went missing.
+     * The other half of the rule, and what decision 34 is actually for: the
+     * child was asked for and the built-in above it was not, so the file names
+     * it as a `<parentuuid>` only and the receiving site uses its own copy.
+     *
+     * It is not in `shipped` either, which counts a prototype the file *names
+     * as a question's own* and does not define -- so with the export fixed
+     * that count is zero for anything this version writes, and non-zero only
+     * for the older files {@see test_a_file_from_before_the_export_fix_says_so}
+     * is about.
      */
-    public function test_a_builtin_beside_a_prototype_is_reported(): void {
+    public function test_an_ancestor_builtin_is_not_planned(): void {
         $builtin = $this->repo->create(
             'another_builtin',
             (int) SITEID,
@@ -255,17 +281,63 @@ final class prototype_import_test extends \advanced_testcase {
         $mine = $this->repo->create(
             'mine',
             $this->courseid,
-            new override_set(['template' => 'M'], 'mine')
+            new override_set(['penaltyregime' => '10, 20, ...'], 'mine'),
+            $builtin->id
         );
 
-        $plan = prototype_import::plan(
-            prototype_export::file_for([$builtin, $mine], $this->repo),
-            $this->courseid
-        );
+        $plan = prototype_import::plan(prototype_export::file($mine, $this->repo), $this->courseid);
 
         $this->assertNull($plan['problem']);
         $this->assertSame(['mine'], array_column($plan['entries'], 'name'));
-        $this->assertSame(1, $plan['shipped']);
+        $this->assertSame(0, $plan['shipped'], 'An ancestor is not a prototype the file ships.');
+        $this->assertStringContainsString(
+            "<parentuuid>{$builtin->uuid}</parentuuid>",
+            prototype_export::file($mine, $this->repo),
+            'The child still has to say which built-in it hangs from.'
+        );
+
+        // And ticking both carries both, which is what *Select all* does.
+        $both = prototype_import::plan(
+            prototype_export::file_for([$builtin, $mine], $this->repo),
+            $this->courseid
+        );
+        $this->assertSame(['another_builtin', 'mine'], array_column($both['entries'], 'name'));
+        $this->assertSame(0, $both['shipped']);
+    }
+
+    /**
+     * A file from before the export fix still says why it holds nothing.
+     *
+     * The `builtins` problem is now reachable only this way -- every prototype
+     * the file names is one it does not define -- because the current exporter
+     * always carries the selection itself. The branch stays, because the files
+     * that older CodeRunner 6 wrote are out there, and the message now says
+     * what to do about one: export it again.
+     */
+    public function test_a_file_from_before_the_export_fix_says_so(): void {
+        $builtin = $this->repo->create(
+            'a_builtin',
+            (int) SITEID,
+            new override_set(['template' => 'T'], 'a_builtin'),
+            null,
+            '',
+            '',
+            true
+        );
+
+        // A real export file with the element that version did not write
+        // taken back out of it, which is all that distinguished one.
+        $old = preg_replace(
+            '|\s*<prototypechain>.*</prototypechain>|s',
+            '',
+            prototype_export::file($builtin, $this->repo)
+        );
+
+        $plan = prototype_import::plan($old, $this->courseid);
+
+        $this->assertSame(prototype_import::BUILTINS, $plan['problem']);
+        $this->assertSame(1, $plan['shipped'], 'The file names one prototype and defines none.');
+        $this->assertSame([], $plan['entries']);
     }
 
     /**
@@ -423,6 +495,321 @@ final class prototype_import_test extends \advanced_testcase {
             array_column($plan['entries'], 'action'),
             'A file exported from this very site read back as a new version of it.'
         );
+    }
+
+    /**
+     * A release that changes nothing but a support file is still a release.
+     *
+     * The comparison once left the files out, pleading the cost of reading
+     * them, and `python3_scratchpad` is the case that makes that a bug rather
+     * than a trade: nearly all of its behaviour is in its support files, so
+     * the prototype most likely to change was the one whose change could not
+     * be seen -- reported *unchanged*, and nothing imported.
+     *
+     * The unchanged half is asserted first and matters as much: the comparison
+     * has to agree with the encoding the exporter used, or every file with a
+     * support file in it would read as changed for ever.
+     */
+    public function test_a_changed_support_file_is_a_change(): void {
+        $prototype = $this->repo->create(
+            'needs_support',
+            $this->courseid,
+            new override_set(['template' => 'T'], 'needs_support')
+        );
+        $this->write_file($prototype, 'support.py', "VERSION = 1\n");
+
+        $xml = prototype_export::file_for([$this->by_name('needs_support')], $this->repo);
+
+        $this->assertSame(
+            [prototype_import::UNCHANGED],
+            array_column(prototype_import::plan($xml, $this->courseid)['entries'], 'action'),
+            'A file exported from this library must read back as unchanged.'
+        );
+
+        // The library moves on, and the support file is the only difference
+        // left between it and the file: same overrides, summary and
+        // documentation.
+        $local = $this->by_name('needs_support');
+        $moved = $this->repo->save_new_version(
+            $local,
+            new override_set(['template' => 'T'], 'needs_support'),
+            $local->currentversion->parentid,
+            '',
+            '',
+            'a local edit of the support file',
+            []
+        );
+        $this->write_file($moved, 'support.py', "VERSION = 2\n");
+
+        $this->assertSame(
+            [prototype_import::VERSION],
+            array_column(prototype_import::plan($xml, $this->courseid)['entries'], 'action'),
+            'A support file is content, and a difference in it is a difference.'
+        );
+
+        $done = prototype_import::apply($xml, $this->courseid);
+        $this->assertSame(['needs_support'], $done['versioned']);
+        $current = $this->by_name('needs_support');
+        $files = $this->repo->version_files($current, $current->currentversion->id);
+        $this->assertSame(
+            "VERSION = 1\n",
+            $files['support.py']->get_content(),
+            "The new version must hold the file's copy of the support file."
+        );
+    }
+
+    /**
+     * A support file the file does not carry at all is a difference too.
+     *
+     * The direction that a hash comparison keyed by name gets right and a
+     * count would not: the file carries one, the library holds two.
+     */
+    public function test_an_extra_local_support_file_is_a_change(): void {
+        $prototype = $this->repo->create(
+            'needs_support',
+            $this->courseid,
+            new override_set(['template' => 'T'], 'needs_support')
+        );
+        $this->write_file($prototype, 'support.py', "VERSION = 1\n");
+
+        $xml = prototype_export::file_for([$this->by_name('needs_support')], $this->repo);
+        $this->write_file($this->by_name('needs_support'), 'extra.py', "EXTRA = 1\n");
+
+        $this->assertSame(
+            [prototype_import::VERSION],
+            array_column(prototype_import::plan($xml, $this->courseid)['entries'], 'action')
+        );
+
+        prototype_import::apply($xml, $this->courseid);
+        $current = $this->by_name('needs_support');
+        $this->assertSame(
+            ['support.py'],
+            array_keys($this->repo->version_files($current, $current->currentversion->id)),
+            'The files are replaced by the file\'s set, not merged with it.'
+        );
+    }
+
+    /**
+     * A collision the author chooses to leave alone writes nothing.
+     */
+    public function test_a_collision_can_be_skipped(): void {
+        [$xml, $local] = $this->collision();
+        $versions = count($this->repo->history($local->id));
+
+        $done = prototype_import::apply(
+            $xml,
+            $this->courseid,
+            [$local->uuid => prototype_import::CHOICE_SKIP]
+        );
+
+        $this->assertSame(['drifted'], $done['skipped']);
+        $this->assertSame([], $done['versioned']);
+        $this->assertCount($versions, $this->repo->history($local->id), 'Skip has to write nothing at all.');
+        $this->assertSame(
+            'AS IT IS HERE',
+            $this->repo->chain_for($local->id)->resolve()->get('template'),
+            'The local content must be untouched.'
+        );
+    }
+
+    /**
+     * A collision can arrive as a separate question type instead.
+     *
+     * Under a free name and a fresh uuid, which is what makes it separate: a
+     * child names its parent by uuid, so nothing here can inherit from it, and
+     * the local prototype and everything under it are left as they were.
+     */
+    public function test_a_collision_can_become_a_new_question_type(): void {
+        [$xml, $local] = $this->collision();
+
+        $done = prototype_import::apply(
+            $xml,
+            $this->courseid,
+            [$local->uuid => prototype_import::CHOICE_FRESH]
+        );
+
+        $this->assertSame(['drifted (2)'], $done['fresh'], 'The name has to be free, and this one was taken.');
+        $this->assertSame([], $done['versioned']);
+
+        $fresh = $this->by_name('drifted (2)');
+        $this->assertNotEquals($local->uuid, $fresh->uuid, 'A separate type needs an identity of its own.');
+        $this->assertSame(
+            'AS EXPORTED',
+            $this->repo->chain_for($fresh->id)->resolve()->get('template'),
+            "The new type holds the file's content."
+        );
+        $this->assertSame(
+            'AS IT IS HERE',
+            $this->repo->chain_for($local->id)->resolve()->get('template'),
+            'And the prototype it collided with is left as it was.'
+        );
+    }
+
+    /**
+     * An answer the import does not recognise is a new version.
+     *
+     * Which is what this door did before it asked anything, so a posted answer
+     * that names nothing cannot do something the author did not ask for.
+     */
+    public function test_an_unrecognised_answer_adds_a_version(): void {
+        [$xml, $local] = $this->collision();
+
+        $done = prototype_import::apply($xml, $this->courseid, [$local->uuid => 'something else']);
+
+        $this->assertSame(['drifted'], $done['versioned']);
+    }
+
+    /**
+     * A built-in is split before the import is laid over it.
+     *
+     * `install_builtins()` restores an edited built-in on the next upgrade --
+     * `prototype_installer_test` asserts that it does -- so an import written
+     * straight onto a built-in would be undone by the next release. The split
+     * is what makes it survive: CodeRunner's own copy keeps the uuid, the flag
+     * and a ` (stock) ` name, and the imported content sits over it as a child,
+     * which is where a later release's changes still flow through.
+     */
+    public function test_a_builtin_collision_splits_the_builtin_first(): void {
+        // With the uuid the installer would give it, derived from the name
+        // (decision 23), because that relation is how the layer is found
+        // again after a split.
+        $builtin = $this->repo->create(
+            'a_builtin',
+            (int) SITEID,
+            new override_set(['template' => 'AS SHIPPED'], 'a_builtin'),
+            null,
+            '',
+            '',
+            true,
+            \local_coderunner_manager\prototype_installer::builtin_uuid('a_builtin')
+        );
+        $xml = prototype_export::file($builtin, $this->repo);
+
+        // The site's copy drifts, as an administrator's edit would make it.
+        $this->repo->save_new_version(
+            $builtin,
+            new override_set(['template' => 'AS EDITED HERE'], 'a_builtin'),
+            $builtin->currentversion->parentid
+        );
+
+        $plan = prototype_import::plan($xml, (int) SITEID);
+        $this->assertSame([prototype_import::VERSION], array_column($plan['entries'], 'action'));
+        $this->assertTrue($plan['entries'][0]['builtin'], 'The preview has to know it is about to split one.');
+
+        $done = prototype_import::apply(
+            $xml,
+            (int) SITEID,
+            [$builtin->uuid => prototype_import::CHOICE_VERSION]
+        );
+        $this->assertSame(['a_builtin'], $done['versioned']);
+
+        // The stock copy: a new row, with the built-in's identity.
+        $stock = $this->repo->find_by_name_for_course('a_builtin (stock)', (int) SITEID);
+        $this->assertNotNull($stock, 'The built-in must still be on the site, under its stock name.');
+        $this->assertSame($builtin->uuid, $stock->uuid, 'The installer finds it by this uuid.');
+        $this->assertTrue((bool) $stock->builtin);
+
+        // The row the import wrote to: the same prototype, now a child of
+        // stock and no longer a built-in itself.
+        $layer = $this->repo->get_or_fail($builtin->id);
+        $this->assertFalse((bool) $layer->builtin);
+        $this->assertSame($stock->id, $layer->currentversion->parentid);
+        $this->assertSame(
+            'AS SHIPPED',
+            $this->repo->chain_for($layer->id)->resolve()->get('template'),
+            "The file's content has to be what a question now resolves to."
+        );
+    }
+
+    /**
+     * Importing the same file onto a split built-in does not split it again.
+     *
+     * The uuid stays with the stock row, because that is how the installer
+     * finds what to update, so a second import matches stock rather than the
+     * layer that holds the content. Taken at face value it would compare the
+     * file against pristine content and split a second time, which is a newer
+     * release of a library -- decision 32's main case -- producing a second
+     * layer instead of a second version.
+     */
+    public function test_a_second_import_matches_the_layer_not_the_stock_copy(): void {
+        // With the uuid the installer would give it, derived from the name
+        // (decision 23), because that relation is how the layer is found
+        // again after a split.
+        $builtin = $this->repo->create(
+            'a_builtin',
+            (int) SITEID,
+            new override_set(['template' => 'AS SHIPPED'], 'a_builtin'),
+            null,
+            '',
+            '',
+            true,
+            \local_coderunner_manager\prototype_installer::builtin_uuid('a_builtin')
+        );
+        $xml = prototype_export::file($builtin, $this->repo);
+        $this->repo->save_new_version(
+            $builtin,
+            new override_set(['template' => 'AS EDITED HERE'], 'a_builtin'),
+            $builtin->currentversion->parentid
+        );
+        prototype_import::apply($xml, (int) SITEID, [$builtin->uuid => prototype_import::CHOICE_VERSION]);
+
+        // The same file again. The layer already holds exactly this.
+        $plan = prototype_import::plan($xml, (int) SITEID);
+
+        $this->assertSame([prototype_import::UNCHANGED], array_column($plan['entries'], 'action'));
+        $this->assertSame($builtin->id, $plan['entries'][0]['localid'], 'The layer is this site\'s copy now.');
+        $this->assertFalse($plan['entries'][0]['builtin'], 'And it is not a built-in, so nothing would be split.');
+
+        prototype_import::apply($xml, (int) SITEID, [$builtin->uuid => prototype_import::CHOICE_VERSION]);
+        $this->assertNull(
+            $this->repo->find_by_name_for_course('a_builtin (stock) (stock)', (int) SITEID),
+            'A second split would leave a stock copy of a stock copy.'
+        );
+    }
+
+    /**
+     * A file and a library that disagree about one prototype's content.
+     *
+     * @return array{0: string, 1: \local_coderunner_manager\prototype} the
+     *      file, and the local prototype it collides with.
+     */
+    private function collision(): array {
+        $prototype = $this->repo->create(
+            'drifted',
+            $this->courseid,
+            new override_set(['template' => 'AS EXPORTED'], 'drifted')
+        );
+        $xml = prototype_export::file($prototype, $this->repo);
+
+        $this->repo->save_new_version(
+            $prototype,
+            new override_set(['template' => 'AS IT IS HERE'], 'drifted'),
+            $prototype->currentversion->parentid
+        );
+
+        return [$xml, $this->by_name('drifted')];
+    }
+
+    /**
+     * Put a support file on a prototype's current version.
+     *
+     * @param \local_coderunner_manager\prototype $prototype the prototype.
+     * @param string $filename the file's name.
+     * @param string $content its content.
+     */
+    private function write_file(
+        \local_coderunner_manager\prototype $prototype,
+        string $filename,
+        string $content
+    ): void {
+        get_file_storage()->create_file_from_string([
+            'contextid' => $this->repo->file_contextid($prototype),
+            'component' => prototype_repository::COMPONENT,
+            'filearea' => prototype_repository::FILEAREA,
+            'itemid' => $prototype->currentversion->id,
+            'filepath' => '/',
+            'filename' => $filename,
+        ], $content);
     }
 
     /**

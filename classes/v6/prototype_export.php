@@ -110,6 +110,12 @@ class prototype_export {
      * the tree, and in any case an author ticks boxes in whatever order they
      * like -- so it is sorted here rather than trusted.
      *
+     * **The selection travels down to `chain_transport`**, which is the only
+     * thing that tells a built-in asked for by name from a built-in that
+     * happens to be an ancestor. The first is the file's subject and is
+     * carried; the second is left to the receiving site, which has its own
+     * (decision 34).
+     *
      * @param prototype[] $prototypes the prototypes to write.
      * @param prototype_repository|null $repo the repository to read through.
      * @return string the file's contents.
@@ -117,10 +123,11 @@ class prototype_export {
     public static function file_for(array $prototypes, ?prototype_repository $repo = null): string {
         $repo ??= new prototype_repository();
         $format = new \qformat_xml();
+        $selectedids = array_map(fn($prototype) => $prototype->id, array_values($prototypes));
 
         $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<quiz>\n";
         foreach (self::in_chain_order($prototypes, $repo) as $prototype) {
-            $xml .= self::question($prototype, $repo, $format);
+            $xml .= self::question($prototype, $repo, $format, $selectedids);
         }
         $xml .= "</quiz>\n";
 
@@ -189,12 +196,15 @@ class prototype_export {
      * @param prototype $prototype the prototype to write.
      * @param prototype_repository $repo the repository to read through.
      * @param \qformat_xml $format the format doing the writing.
+     * @param int[] $selectedids every prototype in the selection, so that a
+     *      built-in among them is carried rather than skipped.
      * @return string the question element.
      */
     private static function question(
         prototype $prototype,
         prototype_repository $repo,
-        \qformat_xml $format
+        \qformat_xml $format,
+        array $selectedids = []
     ): string {
         $questiondata = self::questiondata($prototype, $repo);
         $xml = $format->writequestion($questiondata);
@@ -208,7 +218,7 @@ class prototype_export {
             }
         }
 
-        $chain = chain_transport::write_for_prototype($prototype->id, $format, $repo);
+        $chain = chain_transport::write_for_prototype($prototype->id, $format, $repo, $selectedids);
         if ($chain !== '') {
             $at = strrpos($xml, '</question>');
             if ($at !== false) {

@@ -14,11 +14,11 @@ Built and verified on the development site. Everything below is **committed and 
 
 **Where the work stands.** M0 to M4a and M6 are complete. M7 is complete through its fourth increment — the control inventory, the save path, the picker and the form itself — and has had seven rounds of review by its author, each recorded under that milestone. The prototype editor has now been used by an author too, and the four faults that came out of that are recorded under M6 and in M7's fourth round, since one of them was in the shared component and showed on both forms. **Increment 6 (Behat) is done**: the last run in the CI runner's workspace, build `749129` of 22 November, is 116 scenarios across three parallel processes with 115 passed, 1 skipped and **none failing**. What remains of M7 is the part of its share of the removal inventory that turns out to belong with `update_question_types()`; see *What the fallbacks are really waiting for*, below. Increment 5 is otherwise done: ***Make prototype from this question*** and the **legacy prototype-question banner** are both built.
 
-**M5 has met its exit criteria as of 28 November.** All seven restore scenarios have a test, the two that must assert on the identity hash rather than on the restore completing do so, and the last divergence from design section 9 -- a question's prototype resolved through Moodle's id mapping rather than by uuid during the walk -- is closed. What is left of it is recorded under the milestone and is deliberate or the author's: one uncovered cross-site name collision, and what the prototype library's import preview should show. **Next, agreed with the author on 29 November: the prototype-import collision dialogue**, with an
-exportable built-in and a way to reinstall the built-ins -- recorded in full as piece 6 of the
-library export/import strand, because it came out of a lock-out on the development site and the
-reasoning took a long conversation. Read that before planning anything in this area. **Otherwise
-what remains of 6.0 is M8 and M9.** M7's removal-inventory tail -- `update_question_types()`
+**M5 has met its exit criteria as of 28 November.** All seven restore scenarios have a test, the two that must assert on the identity hash rather than on the restore completing do so, and the last divergence from design section 9 -- a question's prototype resolved through Moodle's id mapping rather than by uuid during the walk -- is closed. What is left of it is recorded under the milestone and is deliberate or the author's: one uncovered cross-site name collision, and what the prototype library's import preview should show. **The prototype-import collision dialogue was built on 29 November**, with an
+exportable built-in, the support-file comparison and a *Reinstall built-in types* action -- the
+whole of piece 6 of the library export/import strand, which is where it is recorded, along with
+the one rule in it that is mine rather than the author's and wants his ruling. **So what remains
+of 6.0 is M8 and M9.** M7's removal-inventory tail -- `update_question_types()`
 and the test helpers that needed it -- was done on 28 November, and with it the no-chain fallbacks
 and M7's one reserved decision; see M8's removal inventory. What is left of M8 is two scripts and
 the documentation. This paragraph is the one a reader trusts first; if it disagrees with a dated entry below, the entry is right and this should be corrected.
@@ -884,10 +884,11 @@ The work decomposes into five pieces, in this order:
    adds no duplicate and no version.
 5. This note, replaced by what was built.
 
-6. **Agreed with the author 29 November, not yet built: a collision dialogue on prototype import,
-   an exportable built-in, and a way to reinstall the built-ins.** This came out of a real
-   lock-out, and the whole of it is recorded here because establishing it took a long conversation
-   and several wrong turns of mine.
+6. **Done, 29 November: a collision dialogue on prototype import, an exportable built-in, and a
+   way to reinstall the built-ins.** This came out of a real lock-out, and the whole of it is
+   recorded here because establishing it took a long conversation and several wrong turns of mine.
+   **What was built, and the two places it differs from the design below, are at the end of this
+   piece.**
 
    **What happened.** The author set out to rebuild `db/builtin_PROTOTYPES.xml` as a *prototype*
    export, since that file defines the built-ins. Some built-ins on the development site had been
@@ -1012,6 +1013,92 @@ The work decomposes into five pieces, in this order:
    three-way dialogue, (d) the reinstall action -- then commit *and push* both plugins, because he
    will pull onto the test server once and then export the full set of built-ins there, where none
    are edited, and import that file into the development site as the round-trip test.
+
+   ---
+
+   **What was built, 29 November, in that order.**
+
+   **(a) The export fix.** `chain_transport::definitions_for()` and `write_for_prototype()` take
+   the selection, which `prototype_export::file_for()` passes down -- it is the only caller that
+   has one, and a question export passes none, so decision 34's exclusion is untouched where it
+   was meant to apply. A built-in in the selection travels; the same built-in reached as an
+   ancestor does not. *Site defaults* is excluded either way and `export.php` still refuses it
+   before the emitter is reached.
+
+   Two tests, one per half of the rule, and ticking both a built-in and its child carries the
+   built-in once with the child still naming it as parent -- which is what *Select all* does.
+
+   **(b) The file comparison** is `chain_transport::files_match()`, keyed by filename and compared
+   by content hash. **Both doors use it**, because the question-import door's
+   `differing_settings()` had the same omission and, by its own stated criterion -- the settings a
+   question actually resolves from, which is why it leaves summary and documentation out -- could
+   not: a support file is exactly such a setting.
+
+   The original comment's premise was wrong as well as its conclusion. **The comparison reads no
+   files**: the incoming bytes must be decoded whatever is compared, and the local side is
+   `stored_file`'s `contenthash` column, which is `sha1` of the content -- the same function
+   `file_storage::hash_from_string()` applies to the incoming bytes. So it is cheap *and* it fires
+   on every row of a newer release, which was the objection.
+
+   Three tests: a changed support file, an extra local support file (the direction a count would
+   get wrong), and -- asserted first, and worth as much -- that a file exported from the library
+   still reads back as *unchanged*, which is what fails if the comparison and the emitter disagree
+   about encoding.
+
+   **(c) The three-way dialogue.** `prototype_import::apply()` takes `$choices`, keyed by the
+   file's uuid because the plan is rebuilt on apply and a row's position is not a promise. A
+   missing or unrecognised answer is *new version*, which is what this door did before it asked,
+   so a mangled post cannot do something nobody chose. The preview is now a POST form of its own
+   -- `single_button()` renders a form, so Cancel became a link styled as one -- and a built-in
+   row says on screen that a new version splits it and keeps CodeRunner's copy as ` (stock) `.
+
+   **The one rule here that is mine rather than the author's, and the sub-decision it settles:**
+   `prototype_import::local_copy_of()`. The uuid of a split built-in stays with the **stock** row,
+   because that is how `install_builtins()` finds what to update, so a second import matches stock
+   -- pristine content that no question resolves from -- and would split again. A newer release
+   imported over an older one would then make a second *layer* rather than a second *version*,
+   which is decision 32's main use case broken. So a uuid match that lands on a built-in is
+   redirected to the layer over it, identified through decision 23: a built-in's uuid is derived
+   from its canonical name, so the layer is the non-built-in child whose name derives to the
+   built-in's own uuid.
+
+   **The first version of that rule was wrong and a test caught it**: "the built-in's one
+   non-built-in child" describes a real site's `python3` with one user prototype hanging from it
+   just as well as a split, and would have added that author's work to a version of python3. The
+   derived-uuid form asks the question properly. A built-in whose uuid predates the derived scheme
+   is not recognised and splits a second time, which is the old behaviour and self-repairing --
+   `upsert()` writes the derived uuid onto those built-ins on the installer's next run.
+
+   **(d) The reinstall action** is `local/coderunner_manager/reinstall.php`, a confirmation and a
+   call to `install_builtins()`, with a button and a help icon on the library page shown at site
+   scope to a site administrator -- the same rule as importing at site scope, since the capability
+   is declared at course level and so governs where it can be overridden rather than who may
+   change a site-wide question type. One test in the manager, that a deleted built-in comes back
+   with its derived uuid and its summary and that the others are left alone, which is what the
+   action rests on.
+
+   **Two tests asserted the old behaviour and were rewritten**, which is the clearest measure of
+   what (a) changed: `test_a_file_of_builtins_says_so` said a file of built-ins held nothing
+   importable and now says a file of built-ins can rescue a deleted one, and the built-in-beside-a-
+   prototype test now covers the ancestor case, where `shipped` counts. `shipped` is in fact zero
+   for anything this version writes -- it counts a prototype the file names *as a question's own*
+   and does not define -- so the `builtins` problem is now reachable only through a file written
+   before this fix. The branch stays, with one test using a real export stripped of its
+   `<prototypechain>`, and its message now says to export the selection again.
+
+   **Verified end to end over HTTP against the development site**, not only in PHPUnit: logged in,
+   seeded a draft file with a tampered export of `java_class`, posted the upload form, read the
+   preview's three radios, and posted the confirmation answering **skip** so that nothing was
+   written -- *"Import finished: 1 left alone."* The same run confirmed the derived-uuid rule
+   against real data: `builtin_uuid('python3')` is exactly the uuid of that site's `python3
+   (stock)`, so a collision on it is attributed to the `python3` layer at version 3 rather than to
+   stock at version 2.
+
+   **Still unruled**, and unchanged by any of this: the two sub-decisions recorded above as
+   proposed rather than agreed -- whether an imported definition over a split built-in should be
+   stored as-is (it is) or diffed against stock to keep the layer thin, and whether built-in uuids
+   go on being derived from the canonical name now that the file carries `<uuid>` explicitly.
+   `local_copy_of()` leans on the second being kept.
 
 `backup_local_coderunner_manager_plugin` with the course and question structures and write-once recording through `backup_ids_temp`; `restore_local_coderunner_manager_plugin` with both structure methods and linking in `after_restore_question()` per section 1.3 (the linking ended up in the question type's own `after_restore_question()` instead -- see the 28 November entry below); **excluding `/options/overrides` from the identity hash**, which is the first thing to do here and the smallest, and legacy conversion in `convert_backup_to_questiondata()`; then the single Moodle XML format, with each chain's definition carried once per file, and legacy prototype-question import. If attempts are pinned, this also carries the `recode_response()` extension of section 1.4 and backup of each prototype's whole version history.
 

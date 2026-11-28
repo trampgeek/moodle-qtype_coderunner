@@ -24,6 +24,8 @@
 
 namespace qtype_coderunner\v6;
 
+use local_coderunner_manager\prototype;
+use local_coderunner_manager\prototype_installer;
 use local_coderunner_manager\prototype_repository;
 
 /**
@@ -74,6 +76,30 @@ class prototype_import {
 
     /** @var string This prototype cannot be imported, and nor can the file. */
     const REFUSE = 'refuse';
+
+    /**
+     * @var string Leave the local prototype alone. One of the three answers to
+     *      a collision, and the only one that writes nothing.
+     */
+    const CHOICE_SKIP = 'skip';
+
+    /**
+     * @var string Add the file's content to the local prototype as a new
+     *      version, which is what a newer release of a library means and the
+     *      answer a collision defaults to. Existing children go on inheriting
+     *      from it and so take the new content.
+     */
+    const CHOICE_VERSION = 'version';
+
+    /**
+     * @var string Create a separate question type from the file's content,
+     *      under a free name and a fresh uuid. It has no descendants: a child
+     *      names its parent by uuid, and this one's uuid has never been seen.
+     */
+    const CHOICE_FRESH = 'fresh';
+
+    /** @var string[] The three answers, so that a bad one cannot be acted on. */
+    const CHOICES = [self::CHOICE_SKIP, self::CHOICE_VERSION, self::CHOICE_FRESH];
 
     /**
      * What this file would do, prototype by prototype, parents first.
@@ -132,16 +158,31 @@ class prototype_import {
      * stop-on-error rule and for the same reason: half an imported library is
      * worse than none.
      *
+     * **The author's answers travel in `$choices`**, one per colliding
+     * prototype and keyed by the uuid the file gave it, because that is the
+     * only name for a row that both requests agree on: the plan is rebuilt
+     * here, so a position in the table is not a promise. An answer for a
+     * prototype that no longer collides is ignored rather than refused, which
+     * is the library having changed underneath the preview and is exactly what
+     * re-planning is for; a missing or unrecognised answer is
+     * {@see CHOICE_VERSION}, which is what this door did before there was
+     * anything to ask.
+     *
      * @param string $xml the file's contents.
      * @param int $courseid the course whose library is being imported into.
-     * @return array{created: string[], versioned: string[], unchanged: string[],
-     *      refused: string[], problem: string|null} what happened.
+     * @param array $choices uuid => one of the CHOICE_ constants, for the
+     *      prototypes the plan reports as colliding.
+     * @return array{created: string[], versioned: string[], fresh: string[],
+     *      skipped: string[], unchanged: string[], refused: string[],
+     *      problem: string|null} what happened.
      */
-    public static function apply(string $xml, int $courseid): array {
+    public static function apply(string $xml, int $courseid, array $choices = []): array {
         $plan = self::plan($xml, $courseid);
         $done = [
             'created' => [],
             'versioned' => [],
+            'fresh' => [],
+            'skipped' => [],
             'unchanged' => [],
             'refused' => [],
             'shipped' => $plan['shipped'],
@@ -179,9 +220,7 @@ class prototype_import {
                     $done['created'][] = $entry['name'];
                     break;
                 case self::VERSION:
-                    $created[$definition->uuid] = $entry['localid'];
-                    self::add_version($entry, $definition, $repo);
-                    $done['versioned'][] = $entry['name'];
+                    self::apply_choice($entry, $definition, $courseid, $repo, $choices, $created, $done);
                     break;
                 default:
                     $created[$definition->uuid] = $entry['localid'];
@@ -190,6 +229,82 @@ class prototype_import {
         }
 
         return $done;
+    }
+
+    /**
+     * One collision, settled the way the author answered it.
+     *
+     * The three answers are the whole of what a collision can mean, and each
+     * is a statement about descendants as much as about content: **a new
+     * version** is inherited by the children the prototype already has, so the
+     * file's content reaches every question below it; **a brand-new type** has
+     * no children at all, because a child names its parent by uuid and this
+     * copy's uuid is new; **skip** changes nothing.
+     *
+     * The author declined any wording about that, on the grounds that the
+     * prototype tree shows it immediately, so it is recorded here instead.
+     *
+     * Whatever is chosen, the uuid is mapped to the row that ends up holding
+     * the file's content, so that a child later in the same file hangs from
+     * what the file meant rather than from what happened to be here.
+     *
+     * @param array $entry the plan entry.
+     * @param object $definition the definition the file carried.
+     * @param int $courseid the course being imported into.
+     * @param prototype_repository $repo the repository to write through.
+     * @param array $choices uuid => one of the CHOICE_ constants.
+     * @param array $created uuid to local id, by reference, for this run.
+     * @param array $done what happened, by reference.
+     */
+    private static function apply_choice(
+        array $entry,
+        object $definition,
+        int $courseid,
+        prototype_repository $repo,
+        array $choices,
+        array &$created,
+        array &$done
+    ): void {
+        $choice = $choices[$definition->uuid] ?? self::CHOICE_VERSION;
+        if (!in_array($choice, self::CHOICES, true)) {
+            $choice = self::CHOICE_VERSION;
+        }
+
+        if ($choice === self::CHOICE_SKIP) {
+            // Nothing is written, and the local prototype is still what the
+            // file's children mean by their parent: it is the same question
+            // type, at this site's version of it.
+            $created[$definition->uuid] = $entry['localid'];
+            $done['skipped'][] = $entry['name'];
+            return;
+        }
+
+        if ($choice === self::CHOICE_FRESH) {
+            // A copy of the definition under an identity of its own. The
+            // parent uuid is left as the file wrote it, so the new type hangs
+            // where the file said -- it is this prototype's own identity that
+            // is new, not its place.
+            $fresh = clone $definition;
+            $fresh->uuid = \core\uuid::generate();
+            // The name is left as the file wrote it, because
+            // `restore_prototype()` frees it against the scope and is the one
+            // place that decides: choosing a name here as well would be a
+            // second answer to the same question, and the name reported is
+            // read back from the row rather than predicted.
+            $id = chain_transport::create_from_definition(
+                $fresh,
+                $created,
+                $courseid,
+                $repo,
+                get_string('importedprototypeversion', 'qtype_coderunner')
+            );
+            $created[$definition->uuid] = $id;
+            $done['fresh'][] = $repo->get_or_fail($id)->name;
+            return;
+        }
+
+        $created[$definition->uuid] = self::add_version($entry, $definition, $repo);
+        $done['versioned'][] = $entry['name'];
     }
 
     /**
@@ -207,12 +322,26 @@ class prototype_import {
      * file the new release deleted in place for ever. An empty array means
      * this version has none, and the incoming ones are written into it after.
      *
+     * **A built-in is split first**, exactly as an administrator's own edit
+     * splits it: the stock content becomes a new row holding the built-in's
+     * uuid, its flag and a ` (stock) ` name, and the row being written to
+     * keeps its id and becomes a child of stock. Without that, the next
+     * release of CodeRunner would reinstall the built-in over the import and
+     * `prototype_installer_test` asserts that it does -- the split is what
+     * makes an import onto a built-in survive at all. The row that is split is
+     * never a built-in twice over, because {@see local_copy_of()} has already
+     * redirected the match to the layer where there is one.
+     *
      * @param array $entry the plan entry.
      * @param object $definition the definition the file carried.
      * @param prototype_repository $repo the repository to write through.
+     * @return int the id of the prototype now holding the file's content.
      */
-    private static function add_version(array $entry, object $definition, prototype_repository $repo): void {
+    private static function add_version(array $entry, object $definition, prototype_repository $repo): int {
         $prototype = $repo->get_or_fail($entry['localid']);
+        if ($prototype->builtin) {
+            $prototype = $repo->split_builtin($prototype);
+        }
         $editing = $prototype->currentversion;
 
         $saved = $repo->save_new_version(
@@ -227,6 +356,8 @@ class prototype_import {
         );
 
         chain_transport::write_files($saved, $definition->files, $repo);
+
+        return $saved->id;
     }
 
     /**
@@ -253,6 +384,8 @@ class prototype_import {
             'localversion' => null,
             'definition' => $definition,
             'action' => self::CREATE,
+            'builtin' => false,
+            'freshname' => null,
             'reason' => null,
         ];
 
@@ -261,10 +394,19 @@ class prototype_import {
         // add a version to that course's prototype from a page about this one.
         $here = $repo->find_in_scope_by_uuid($definition->uuid, $courseid);
         if ($here !== null) {
+            $here = self::local_copy_of($here, $repo);
             $entry['localid'] = $here->id;
             $entry['localversion'] = $here->currentversion?->version;
             $entry['name'] = $here->name;
-            $entry['action'] = self::unchanged_from($definition, $here) ? self::UNCHANGED : self::VERSION;
+            $entry['builtin'] = (bool) $here->builtin;
+            $entry['action'] = self::unchanged_from($definition, $here, $repo) ? self::UNCHANGED : self::VERSION;
+            if ($entry['action'] === self::VERSION) {
+                // The name a brand-new copy would take, so that the choice
+                // offered on screen can say which name it means. Indicative
+                // only: the apply works it out again, against the library as
+                // it is then.
+                $entry['freshname'] = $repo->free_name($definition->name, $courseid);
+            }
 
             return $entry;
         }
@@ -283,23 +425,90 @@ class prototype_import {
     }
 
     /**
+     * This site's own copy of the question type a uuid match found.
+     *
+     * Normally the match itself. The exception is a **built-in that has
+     * already been split**, where the uuid stays with the stock row -- it has
+     * to, because that is how `install_builtins()` finds what to update -- but
+     * the type this site actually uses is the layer over it, which is the row
+     * still carrying the plain name and whatever has been imported or edited
+     * into it. Matching the stock row instead would compare the file against
+     * pristine content that no question resolves from, and then split again on
+     * every import: a second release imported over a first would produce a
+     * second layer rather than a second version of the first, which is
+     * decision 32's main use case broken.
+     *
+     * **The layer is the child holding the built-in's canonical name**, which
+     * decision 23 makes a thing that can be asked rather than guessed at: a
+     * built-in's uuid is derived from that name, so the child whose name
+     * derives to the built-in's own uuid is the one the split left holding it.
+     * *Not* simply the built-in's one ordinary child, which was the first rule
+     * here and is wrong -- a built-in on a real site has user prototypes
+     * hanging from it, and this would have added their author's work to a
+     * version of python3.
+     *
+     * A built-in whose uuid predates the derived scheme is therefore not
+     * recognised, and such an import splits a second time. That is the old
+     * behaviour rather than a new fault, and it is self-repairing:
+     * `prototype_installer::upsert()` writes the derived uuid onto those
+     * built-ins the next time the installer runs.
+     *
+     * This rule is mine rather than the author's, and the sub-decision it
+     * settles -- what a second import onto a split built-in means -- is worth
+     * his ruling.
+     *
+     * @param prototype $here the prototype the uuid matched.
+     * @param prototype_repository $repo the repository to read through.
+     * @return prototype the local copy to compare and write to.
+     */
+    private static function local_copy_of(prototype $here, prototype_repository $repo): prototype {
+        if (!$here->builtin) {
+            return $here;
+        }
+
+        foreach ($repo->children_of($here->id) as $child) {
+            if (!$child->builtin && prototype_installer::builtin_uuid($child->name) === $here->uuid) {
+                return $child;
+            }
+        }
+
+        return $here;
+    }
+
+    /**
      * Whether the file says anything this prototype does not already hold.
      *
-     * The content a version carries, all of it: the overrides, the summary and
-     * the documentation. Not the files, which would mean reading every one of
-     * them to compare -- a library's files run to megabytes, and a release that
-     * changes only a support file still changes its overrides' version number
-     * in practice. A false *unchanged* costs a version nobody needed; the
-     * author sees it in the preview and in the history either way.
+     * The content a version carries, all of it: the overrides, the summary,
+     * the documentation **and the support files**.
+     *
+     * The files were left out at first, on the grounds that comparing them
+     * would mean reading a library's megabytes. That was a plain bug rather
+     * than a trade: in `python3_scratchpad` nearly all the functionality *is*
+     * in the support files, so the one prototype where a release is most
+     * likely to change something was the one where the change could not be
+     * seen, and the import reported it unchanged and imported nothing.
+     *
+     * **The comparison costs no file reads.** The incoming bytes have to be
+     * decoded whatever is compared, since they arrive base64 inside the XML;
+     * the local side is `stored_file`'s content hash, which is a column. So
+     * the premise of the original comment was wrong as well as its
+     * conclusion -- which matters, because this fires on every row of a newer
+     * release imported over an older one, and that is decision 32's main use
+     * case rather than a rare one.
      *
      * **The text is compared in the form a file can carry**, which is what
      * {@see as_carried()} settles and is the whole of what went wrong twice.
      *
      * @param object $definition the definition the file carried.
-     * @param \local_coderunner_manager\prototype $here the local prototype.
+     * @param prototype $here the local prototype.
+     * @param prototype_repository $repo the repository to read through.
      * @return bool true if a new version would record nothing new.
      */
-    private static function unchanged_from(object $definition, $here): bool {
+    private static function unchanged_from(
+        object $definition,
+        prototype $here,
+        prototype_repository $repo
+    ): bool {
         $version = $here->currentversion;
         if ($version === null) {
             return false;
@@ -312,7 +521,8 @@ class prototype_import {
 
         return $incoming == $local
             && self::as_carried($definition->summary) === self::as_carried($version->summary)
-            && self::as_carried($definition->documentation) === self::as_carried($version->documentation);
+            && self::as_carried($definition->documentation) === self::as_carried($version->documentation)
+            && chain_transport::files_match($definition, $here, $version->id, $repo);
     }
 
     /**
