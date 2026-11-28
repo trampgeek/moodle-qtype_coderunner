@@ -69,7 +69,7 @@ class qtype_coderunner_test_helper extends question_test_helper {
     }
 
     public function get_test_questions() {
-        return ['sqr', 'sqr_with_ace', 'sqr_with_scratchpad', 'sqr_pylint', 'printans',
+        return ['sqr', 'sqr_with_ace', 'sqr_with_scratchpad', 'printans',
             'hello_func', 'copy_stdin', 'timeout', 'exceptions',
             'sqr_part_marks', 'sqrnoprint',
             'studentanswervar', 'hello_python',
@@ -343,14 +343,6 @@ class qtype_coderunner_test_helper extends question_test_helper {
     }
 
     /**
-     * Makes a coderunner python3-pylint-func question asking for a sqr() function
-     * @return qtype_coderunner_question
-     */
-    public function make_coderunner_question_sqr_pylint() {
-        return $this->make_coderunner_question_sqr_subtype('python3_pylint');
-    }
-
-    /**
      *  Make a generic Python3 question  (should print "Success!")
      */
     public function make_coderunner_question_generic_python3() {
@@ -381,7 +373,7 @@ class qtype_coderunner_test_helper extends question_test_helper {
     /**
      * Makes a coderunner question asking for a sqr() function.
      * @param $coderunnertype  The type of coderunner function to generate,
-     * e.g. 'python3_pylint'.
+     * e.g. 'python3_w_input'.
      * @return qtype_coderunner_question
      */
     private function make_coderunner_question_sqr_subtype($coderunnertype, $extras = []) {
