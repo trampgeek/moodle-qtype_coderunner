@@ -147,5 +147,10 @@ class walkthrough_randomisation_test extends walkthrough_testbase {
                           'mark'      => 1.0,
                           'hiderestiffail'  => 0],
         ];
+
+        // The fields above were assigned after the question was built and
+        // resolved, so the chain has to be rebuilt from them; see
+        // qtype_coderunner_test_helper::reresolve().
+        \qtype_coderunner_test_helper::reresolve($q);
     }
 }

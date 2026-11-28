@@ -1296,6 +1296,25 @@ EOPROG;
     /* ============== SUPPORT METHODS ==================== */
 
     /**
+     * Re-resolve a question whose settings have been changed in place.
+     *
+     * A test that assigns to a question *after* making it -- a new template, a
+     * different set of template parameters -- used to have that take effect by
+     * itself, because the question carried no resolved chain and the run-time
+     * path read each field live. It carries one now, and the collected fields
+     * are read from it: `chainlayers` records the question's own template
+     * parameters as they were when it was resolved, so a later assignment is
+     * silently ignored. This rebuilds the document and the chain from the
+     * question's current columns, which is what the authoring form does through
+     * `resolve_settings_in_place()` after a field changes.
+     *
+     * @param object $question the question whose settings have changed.
+     */
+    public static function reresolve($question): void {
+        (new self())->get_options($question);
+    }
+
+    /**
      * A question's CodeRunner 5 columns, as an array the converter can read.
      *
      * Built field by field rather than by casting the question, because
