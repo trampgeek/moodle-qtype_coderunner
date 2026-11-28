@@ -1645,6 +1645,26 @@ every upgrade that cron had not yet cleared -- nineteen of them on a development
 seven months old -- and a queued copy whose class no longer exists fails on each cron run. The
 step deletes any that are still there.
 
+**The one consequence that does not show in the diff: a resolved question's collected fields are a
+snapshot.** `chainlayers` records what each layer contributes to the template parameters, the UI
+parameters and the UI plugin, and `parameter_layers()` now reads only that -- so a test that
+assigns `templateparams` *after* making its question is silently ignored, where before the fallback
+read the field live. Both randomisation walkthroughs failed on it, which is the good case: they
+assert on the expanded output. `qtype_coderunner_test_helper::reresolve()` rebuilds the document
+and the chain from the question's current columns, which is what the authoring form does through
+`resolve_settings_in_place()` when a field changes. Nothing else is affected: every setting that is
+not collected is still read live, so assigning to it after the fact works as it did. Worth knowing
+before writing another test that mutates a question in place.
+
+**The suite is about three times slower**, and that is the accepted price rather than a fault to
+fix. `install_builtins()` runs in each test's `setUp()` -- nineteen prototypes, two tables -- where
+`update_question_types()` returned immediately under `PHPUNIT_TEST` and the base classes called its
+inner function instead. Baking the prototypes into the base dataset `init.php` builds would make it
+free, and `install_prototypes::execute()` already records the decision not to: no test could then
+exercise a first install, and every test would inherit whatever the shipped file happened to
+contain. The flag that appeared to cache the install across tests, `$prototypesinstalled`, never
+worked, so this cost was always going to arrive with the conversion.
+
 | To remove | Last caller goes in |
 | --- | --- |
 | `qtype_coderunner::get_prototype()` | ~~the form and `ajax.php` in M7~~, ~~`export_to_xml()` in M5~~ — both done; what is left is `blank_inherited_fields_from_prototype_question()`, which serves an unswept question and goes in phase 4 with the legacy columns, and the verifier, also phase 4 |

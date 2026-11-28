@@ -48,6 +48,12 @@ class pythonpylint_test extends \qtype_coderunner_testcase {
         // submission passes.
         $q = $this->make_question('sqr_pylint');
         $q->templateparams = '{"isfunction":true}';
+        // Assigned after the question was resolved, so the chain has to be
+        // rebuilt from it; the collected fields are read from the chain, not
+        // from the property. These two tests are skipped wherever the Jobe
+        // server has no pylint, so the omission would have waited for a site
+        // that has one.
+        \qtype_coderunner_test_helper::reresolve($q);
         $code = <<<EOCODE
 import posix  # Checks if pylint bug patched
 def sqr(n):

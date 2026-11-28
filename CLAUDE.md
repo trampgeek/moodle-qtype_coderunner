@@ -95,6 +95,20 @@ Tests that run code need a reachable Jobe server, configured in
 `tests/fixtures/test-sandbox-config.php` (copy the `-dist` file beside it). Those tests skip
 rather than fail when it is absent.
 
+**Every test question is built on a prototype in the manager.** The base classes in `tests/test.php`
+and `tests/walkthrough_testbase.php` install the built-ins, and `tests/helper.php` points each
+question it makes at the prototype named by its `coderunnertype`, converting the question's own
+columns into an overrides document and resolving the chain — the same path a saved question takes.
+Two consequences when writing a test:
+
+- **A prototype of a built-in's name is a clash, not a fixture.** Ask for the existing one with
+  `find_by_name_for_course('python3', SITEID)`, or make a prototype of your own through
+  `$this->getDataGenerator()->get_plugin_generator('qtype_coderunner')->create_prototype([...])`.
+- **The collected fields are a snapshot.** Template parameters, UI parameters and the UI plugin are
+  read from the resolved chain, so assigning to them *after* making the question has no effect.
+  Call `qtype_coderunner_test_helper::reresolve($q)` afterwards. Every other setting is still read
+  live.
+
 ### Behat
 
 The suite is written against the CodeRunner 6 author form and needs these local steps, defined in
