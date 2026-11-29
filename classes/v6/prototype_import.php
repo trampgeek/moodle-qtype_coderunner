@@ -536,7 +536,7 @@ class prototype_import {
         return $incoming == $local
             && self::as_carried($definition->summary) === self::as_carried($version->summary)
             && self::as_carried($definition->documentation) === self::as_carried($version->documentation)
-            && chain_transport::files_match($definition, $here, $version->id, $repo);
+            && chain_transport::files_match($definition->files, $here, $version->id, $repo);
     }
 
     /**

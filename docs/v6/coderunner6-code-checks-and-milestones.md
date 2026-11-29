@@ -964,7 +964,9 @@ The work decomposes into five pieces, in this order:
    - **Keep deriving built-in uuids from the canonical name** (decision 23) once the file is a
      prototype export carrying `<uuid>` explicitly, and treat the file's uuid as informational.
      Otherwise there are two sources for one fact and a hand-edit of the file silently forks every
-     site's built-ins.
+     site's built-ins. *(Settled in practice on 29 November: the new file was installed and all 19
+     came out with the derived uuid, so the file's `<uuid>` elements are already informational.
+     `builtin_uuid()`'s own comment, which claimed the file carried none, is corrected.)*
 
    **Facts worth not re-deriving.**
 
@@ -1128,6 +1130,40 @@ The work decomposes into five pieces, in this order:
    given**. The invariant is enforced where built-ins are made instead of being asked of every
    caller, the installer is unaffected because it passes the uuid explicitly, and
    `split_builtin()` stays the one intended exception because it passes the uuid it means.
+
+   **(f) The shipped file became a prototype export on 29 November, and the installer reads
+   it.** The author rewrote `db/builtin_PROTOTYPES.xml` and asked, before pushing it, whether the
+   install path still worked. Tested rather than reasoned about: install the 19 built-ins from the
+   old file, export them as a prototype export, swap that in as the shipped file, install into a
+   fresh database -- **identical field for field**, same uuids, parents, overrides, summaries,
+   documentation and counts, and the second run reports all 19 *unchanged*, which is what would
+   otherwise have added a version to every built-in on every upgrade. The file roughly doubles,
+   53 KB to 126 KB, being the resolved columns beside the chain.
+
+   Three things make it survive the format change. `read_builtin_definitions()` is tag-driven and
+   **does not filter on `prototypetype`** (which was already 2 in the old file).
+   `legacy_converter::prototype_overrides()` **pulls** the fields the registry knows rather than
+   iterating the columns, so `<prototypeuuid>`, `<prototypechain>`, `<prototypeid>` and
+   `<overrides>` fall away instead of being refused -- which, given the registry refuses an
+   unknown field name elsewhere, was the thing most likely to break. And summaries and
+   documentation still come from the language strings, so the resolved `questiontext` changes
+   nothing.
+
+   **The one real gap, and closed at the author's insistence rather than noted for later.** The
+   reader skipped `<testcases>`, which is exactly where a prototype export splices support files,
+   and `install_builtins()` passed `[]` for them -- so the first built-in to need a support file
+   would have had it dropped in silence, with everything else looking right. It cost nothing today
+   (no built-in has one, in either format) and the author's answer to a caveat that would have to
+   be remembered was to fix it now. `read_builtin_definitions()` returns `['columns' => ...,
+   'files' => ...]`, the `<file>` elements converted from `simplexml` into the shape the question
+   type's carried-file pair already reads, and `upsert()` takes a `?array $carriedfiles`:
+   **null means no opinion, while an array -- empty or not -- is the complete set**, which is how
+   a release that *drops* a file drops it here rather than inheriting it from the previous version
+   for ever. `chain_transport::files_match()` now takes the elements rather than a definition
+   object, so the built-in installer and both import doors answer that question with one
+   implementation. Four states in one test: installed, unchanged on a second run, replaced, and
+   removed -- plus a second test that the reader finds a file where `prototype_export` actually
+   writes one, rather than where a hand-written fixture says it should be.
 
    **Still unruled**, and unchanged by any of this: the two sub-decisions recorded above as
    proposed rather than agreed -- whether an imported definition over a split built-in should be

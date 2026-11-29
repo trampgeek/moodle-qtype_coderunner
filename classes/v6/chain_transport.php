@@ -470,7 +470,7 @@ class chain_transport {
         $local = $version->overrides->to_array();
         ksort($incoming);
         ksort($local);
-        if ($incoming == $local && self::files_match($definition, $here, $version->id, $repo)) {
+        if ($incoming == $local && self::files_match($definition->files, $here, $version->id, $repo)) {
             return null;
         }
 
@@ -692,14 +692,19 @@ class chain_transport {
      * carries -- its author, its timestamps, its id -- survives the round trip
      * or means anything on another site.
      *
-     * @param object $definition the definition the file carried.
+     * **Three callers**, which is why it takes the `<file>` elements rather
+     * than the definition that usually holds them: the two import doors, and
+     * the manager's built-in installer, whose file carries its support files
+     * the same way and must decide the same question about them.
+     *
+     * @param array $carried the `<file>` elements the file carried.
      * @param prototype $here the local prototype.
      * @param int $versionid the local version whose files to compare.
      * @param prototype_repository $repo the repository to read through.
      * @return bool true if the two sets are the same files.
      */
     public static function files_match(
-        object $definition,
+        array $carried,
         prototype $here,
         int $versionid,
         prototype_repository $repo
@@ -710,7 +715,7 @@ class chain_transport {
         }
 
         $incoming = [];
-        foreach ($definition->files as $file) {
+        foreach ($carried as $file) {
             $name = $file['@']['name'] ?? '';
             if ($name === '') {
                 continue;
