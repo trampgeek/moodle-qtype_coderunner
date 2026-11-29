@@ -958,9 +958,10 @@ The work decomposes into five pieces, in this order:
    - **An imported definition over a split built-in pins everything.** A definition carries a full
      override set, so storing it as the child layer over stock leaves stock decorative -- the
      opposite of what the parent relationship buys a hand-edit, where a thin child layer is the
-     point. Either accept that, or diff the import against stock to keep the layer thin. My lean:
-     store as-is, because an import is a wholesale statement and inferring intent from it would be
-     guessing.
+     point. Either accept that, or diff the import against stock to keep the layer thin.
+     ***Ruled on 30 November: not worth the effort.*** The author's reasoning, and it closes this:
+     diffing would be extra code for a tiny optimisation in an extremely rare event. It is stored
+     as-is, which is what the code already does.
    - **Keep deriving built-in uuids from the canonical name** (decision 23) once the file is a
      prototype export carrying `<uuid>` explicitly, and treat the file's uuid as informational.
      Otherwise there are two sources for one fact and a hand-edit of the file silently forks every
@@ -2073,7 +2074,20 @@ The built-ins have not been meaningfully revised in about a decade, and CodeRunn
 
 This also settles open question 24, the format built-ins are defined in: a pass that rewrites them has to decide what it is rewriting them into, and by then M7 will have removed the CodeRunner 5 importer that is the only reason `db/builtin_PROTOTYPES.xml` is a question export.
 
-**Not a blocker for 6.0.** Every built-in works; they are simply undescribed and shaped by a model that no longer applies.
+**Not a blocker for 6.0, and deferred past it.** Every built-in works; they are simply
+undescribed and shaped by a model that no longer applies.
+
+**Decided on 30 November: the built-ins are not revised for the first 6.0 release.** The author
+wants to watch how he and others actually use prototype inheritance before reshaping the set
+around it -- which is the right way round, since the case for splitting a template-parameter
+variant into its own prototype is a claim about how authors will choose between them, and nobody
+has yet chosen between any. So the summaries were tweaked and left at that, and the other two
+parts of this milestone wait for evidence.
+
+That leaves open question 24 -- the format the built-ins are defined in -- already half answered:
+`db/builtin_PROTOTYPES.xml` was rewritten as a prototype export on 29 November and installs
+identically (see piece 6 of the library strand). The warning against changing that format twice
+therefore applies to whatever pass eventually does the reshaping, not to this release.
 
 ## 5. Where each piece should live
 
