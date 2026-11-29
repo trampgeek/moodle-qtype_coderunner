@@ -119,7 +119,7 @@ class prototype_import {
     public static function plan(string $xml, int $courseid): array {
         $read = self::definitions_in($xml);
         if ($read === null) {
-            return ['entries' => [], 'shipped' => 0, 'problem' => self::QUESTIONS];
+            return ['entries' => [], 'namedonly' => 0, 'problem' => self::QUESTIONS];
         }
 
         // **A file of built-ins carries no definitions and that is correct.**
@@ -131,11 +131,11 @@ class prototype_import {
         // what the author was told when he exported three site prototypes --
         // describes the file wrongly. The distinction is whether any question
         // named a prototype at all.
-        $shipped = $read['prototypes'] - count($read['definitions']);
+        $namedonly = $read['prototypes'] - count($read['definitions']);
         if (!$read['definitions']) {
             return [
                 'entries' => [],
-                'shipped' => $shipped,
+                'namedonly' => $namedonly,
                 'problem' => $read['prototypes'] > 0 ? self::BUILTINS : self::NOTHING,
             ];
         }
@@ -146,7 +146,7 @@ class prototype_import {
             $entries[] = self::classify($definition, $courseid, $repo);
         }
 
-        return ['entries' => $entries, 'shipped' => $shipped, 'problem' => null];
+        return ['entries' => $entries, 'namedonly' => $namedonly, 'problem' => null];
     }
 
     /**
@@ -185,7 +185,7 @@ class prototype_import {
             'skipped' => [],
             'unchanged' => [],
             'refused' => [],
-            'shipped' => $plan['shipped'],
+            'namedonly' => $plan['namedonly'],
             'problem' => $plan['problem'],
         ];
         if ($plan['problem'] !== null) {
@@ -399,6 +399,23 @@ class prototype_import {
             $entry['localversion'] = $here->currentversion?->version;
             $entry['name'] = $here->name;
             $entry['builtin'] = (bool) $here->builtin;
+
+            if (prototype_installer::is_stock_copy($here)) {
+                // The uuid matched a stock copy and `local_copy_of()` found no
+                // layer to send it to, which happens only where a stock copy
+                // has itself been split. Importing onto it would split it
+                // again, and the content would reach nothing: the layers above
+                // already override what the file sets. So it is refused and
+                // said, as editing one is refused in the manager's editor,
+                // rather than the import inventing a third stock copy. Going
+                // forward the state cannot arise, because that editor now
+                // refuses the edit that makes it.
+                $entry['action'] = self::REFUSE;
+                $entry['reason'] = get_string('importprototypeisstock', 'qtype_coderunner', $here->name);
+
+                return $entry;
+            }
+
             $entry['action'] = self::unchanged_from($definition, $here, $repo) ? self::UNCHANGED : self::VERSION;
             if ($entry['action'] === self::VERSION) {
                 // The name a brand-new copy would take, so that the choice
@@ -447,15 +464,12 @@ class prototype_import {
      * hanging from it, and this would have added their author's work to a
      * version of python3.
      *
-     * A built-in whose uuid predates the derived scheme is therefore not
-     * recognised, and such an import splits a second time. That is the old
-     * behaviour rather than a new fault, and it is self-repairing:
-     * `prototype_installer::upsert()` writes the derived uuid onto those
-     * built-ins the next time the installer runs.
-     *
-     * This rule is mine rather than the author's, and the sub-decision it
-     * settles -- what a second import onto a split built-in means -- is worth
-     * his ruling.
+     * **Where no layer is found, the import is refused** rather than splitting
+     * again: see the stock-copy branch of {@see classify()}. So this method
+     * never has to be right about an awkward shape, only about the ordinary
+     * one -- a split built-in with its layer -- and anything else fails loudly.
+     * The awkward shape is a stock copy that has itself been split, which the
+     * manager's editor no longer allows anyone to create.
      *
      * @param prototype $here the prototype the uuid matched.
      * @param prototype_repository $repo the repository to read through.

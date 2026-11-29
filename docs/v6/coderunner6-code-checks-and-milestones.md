@@ -1080,10 +1080,11 @@ The work decomposes into five pieces, in this order:
    **Two tests asserted the old behaviour and were rewritten**, which is the clearest measure of
    what (a) changed: `test_a_file_of_builtins_says_so` said a file of built-ins held nothing
    importable and now says a file of built-ins can rescue a deleted one, and the built-in-beside-a-
-   prototype test now covers the ancestor case, where `shipped` counts. `shipped` is in fact zero
+   prototype test now covers the ancestor case, where `namedonly` counts. That key is in fact zero
    for anything this version writes -- it counts a prototype the file names *as a question's own*
    and does not define -- so the `builtins` problem is now reachable only through a file written
-   before this fix. The branch stays, with one test using a real export stripped of its
+   before this fix. (It was called `shipped`, which said where such a prototype came from rather
+   than what the number meant; the author asked for the clearer name.) The branch stays, with one test using a real export stripped of its
    `<prototypechain>`, and its message now says to export the selection again.
 
    **Verified end to end over HTTP against the development site**, not only in PHPUnit: logged in,
@@ -1093,6 +1094,40 @@ The work decomposes into five pieces, in this order:
    against real data: `builtin_uuid('python3')` is exactly the uuid of that site's `python3
    (stock)`, so a collision on it is attributed to the `python3` layer at version 3 rather than to
    stock at version 2.
+
+   **(e) A stock copy is read-only, decided with the author on 29 November after he worked
+   through the splitting scenarios.** He checked three of them against the implementation and all
+   three held, which is recorded here because the checking turned up two things neither of us
+   knew.
+
+   *The upgrade cannot lose the ` (stock) ` name*, and structurally rather than by luck: the
+   installer's update path calls `save_new_version()`, a version record has no name, and
+   `save_version_inside_transaction()` writes only `timemodified` and `usermodified` to the
+   prototype row. Nothing in that path writes `name` at all. It also passes
+   `$existing->parentid()`, so stock keeps its own parent rather than being re-rooted.
+
+   *Editing a stock copy was worse than untidy.* Measured: with `python3` overriding
+   `memlimitmb` and an administrator then editing `python3 (stock)` to raise the same field, the
+   edit **reaches nothing** -- the layer above goes on winning -- while leaving a
+   `python3 (stock) (stock)` and a third layer behind. So the author's ruling: refuse the
+   operation rather than support a foolish one. A stock copy is now read-only in `edit.php`
+   (through the `$readonly` flag that already gates every write path there, with its own
+   notification saying why), an import that lands on one is `REFUSE` with a reason, and
+   `split_builtin()` throws a `coding_exception` as the backstop, so no code path can produce a
+   second split.
+
+   That also retires `local_copy_of()`'s weak spot: where it cannot find the layer, the import
+   now fails loudly instead of splitting again, so it has to be right only about the ordinary
+   shape.
+
+   **One thing the change broke, and the root fix for it.** `is_stock_copy()` reads *name does not
+   derive to own uuid*, and three test fixtures minted built-ins with random uuids -- a row that
+   cannot exist in production, since `install_builtins()` always passes the derived uuid -- so
+   each was read as a stock copy and refused. Rather than fix each fixture,
+   `prototype_repository::create()` now **derives a built-in's uuid from its name when no uuid is
+   given**. The invariant is enforced where built-ins are made instead of being asked of every
+   caller, the installer is unaffected because it passes the uuid explicitly, and
+   `split_builtin()` stays the one intended exception because it passes the uuid it means.
 
    **Still unruled**, and unchanged by any of this: the two sub-decisions recorded above as
    proposed rather than agreed -- whether an imported definition over a split built-in should be

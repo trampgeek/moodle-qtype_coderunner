@@ -262,7 +262,7 @@ final class prototype_import_test extends \advanced_testcase {
      * child was asked for and the built-in above it was not, so the file names
      * it as a `<parentuuid>` only and the receiving site uses its own copy.
      *
-     * It is not in `shipped` either, which counts a prototype the file *names
+     * It is not in `namedonly` either, which counts a prototype the file *names
      * as a question's own* and does not define -- so with the export fixed
      * that count is zero for anything this version writes, and non-zero only
      * for the older files {@see test_a_file_from_before_the_export_fix_says_so}
@@ -289,7 +289,7 @@ final class prototype_import_test extends \advanced_testcase {
 
         $this->assertNull($plan['problem']);
         $this->assertSame(['mine'], array_column($plan['entries'], 'name'));
-        $this->assertSame(0, $plan['shipped'], 'An ancestor is not a prototype the file ships.');
+        $this->assertSame(0, $plan['namedonly'], 'An ancestor is not a prototype the file ships.');
         $this->assertStringContainsString(
             "<parentuuid>{$builtin->uuid}</parentuuid>",
             prototype_export::file($mine, $this->repo),
@@ -302,7 +302,7 @@ final class prototype_import_test extends \advanced_testcase {
             $this->courseid
         );
         $this->assertSame(['another_builtin', 'mine'], array_column($both['entries'], 'name'));
-        $this->assertSame(0, $both['shipped']);
+        $this->assertSame(0, $both['namedonly']);
     }
 
     /**
@@ -336,7 +336,7 @@ final class prototype_import_test extends \advanced_testcase {
         $plan = prototype_import::plan($old, $this->courseid);
 
         $this->assertSame(prototype_import::BUILTINS, $plan['problem']);
-        $this->assertSame(1, $plan['shipped'], 'The file names one prototype and defines none.');
+        $this->assertSame(1, $plan['namedonly'], 'The file names one prototype and defines none.');
         $this->assertSame([], $plan['entries']);
     }
 
@@ -764,6 +764,59 @@ final class prototype_import_test extends \advanced_testcase {
         $this->assertNull(
             $this->repo->find_by_name_for_course('a_builtin (stock) (stock)', (int) SITEID),
             'A second split would leave a stock copy of a stock copy.'
+        );
+    }
+
+    /**
+     * An import that lands on a stock copy is refused rather than splitting it.
+     *
+     * `local_copy_of()` sends a built-in match to the layer over it, which is
+     * how a newer release of a library reaches the right row. Where it cannot
+     * -- here because the administrator renamed their customised copy, so its
+     * name no longer derives to the built-in's uuid -- the match stays on the
+     * stock copy, and importing onto that would split it a second time and
+     * change nothing a question resolves from. So it is refused and said.
+     */
+    public function test_an_import_landing_on_a_stock_copy_is_refused(): void {
+        $builtin = $this->repo->create(
+            'a_builtin',
+            (int) SITEID,
+            new override_set(['template' => 'AS SHIPPED'], 'a_builtin'),
+            null,
+            '',
+            '',
+            true,
+            \local_coderunner_manager\prototype_installer::builtin_uuid('a_builtin')
+        );
+        $xml = prototype_export::file($builtin, $this->repo);
+
+        // The administrator customises it, which splits it, and then renames
+        // their copy -- an ordinary thing to do, and what hides the layer.
+        $layer = $this->repo->split_builtin($builtin);
+        $this->repo->save_new_version(
+            $layer,
+            new override_set(['template' => 'AS EDITED HERE'], $layer->name),
+            $layer->currentversion->parentid
+        );
+        $this->repo->rename($this->repo->get_or_fail($layer->id), 'our_python');
+
+        $plan = prototype_import::plan($xml, (int) SITEID);
+
+        $this->assertSame([prototype_import::REFUSE], array_column($plan['entries'], 'action'));
+        $this->assertSame('a_builtin (stock)', $plan['entries'][0]['name']);
+        $reasons = array_filter(array_column($plan['entries'], 'reason'));
+        $this->assertStringContainsString('a_builtin (stock)', reset($reasons));
+        $this->assertStringContainsString('stock prototype', reset($reasons), 'It has to say what it refused.');
+
+        // And a refusal imports nothing at all, as every other one does.
+        $done = prototype_import::apply($xml, (int) SITEID, [
+            $plan['entries'][0]['uuid'] => prototype_import::CHOICE_VERSION,
+        ]);
+        $this->assertSame(['a_builtin (stock)'], $done['refused']);
+        $this->assertSame([], $done['versioned']);
+        $this->assertNull(
+            $this->repo->find_by_name_for_course('a_builtin (stock) (stock)', (int) SITEID),
+            'Nothing may be split a second time.'
         );
     }
 
