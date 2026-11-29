@@ -1295,6 +1295,65 @@ Two of those carry a specific assertion beyond "it restores". The pre-6.0 legacy
 
 ### M6. Prototype editor UI
 
+**Done, 30 November: bringing an earlier version back is an edit, and a save that changes
+nothing records nothing.** Reported by the author, who had noticed that each use of *Restore*
+left two versions behind: one saying *Restored the content of version n*, and one with his own
+commit message and *No fields changed* against it.
+
+**What was actually happening**, reproduced over HTTP before anything was changed. `Restore` was a
+GET link carrying no form data, and `restore_version()` wrote exactly one version -- so the second
+was the author's own *Save as new version*, pressed on the page the restore redirected him to.
+That page looks precisely like an unsaved form, with his typed message still to write and a Save
+button under it; the only clue that the restore had already been saved was the history table
+beside it, which he had indeed read. So the design was asking for the second save.
+
+**The author chose Moodle's question-version model** after asking what else in core does this.
+The survey is worth keeping, because the four precedents fall into two camps:
+
+- **Question bank** (`qbank_history`): no restore action exists at all. The version list carries
+  the ordinary question actions, so the author presses *Edit* on a past version; opening it writes
+  nothing, and saving inserts a new version via `versions::get_next_version()`.
+- **Wiki** (`mod_wiki`): *Restore this version* goes to a confirmation page, then writes a new
+  version, then returns to the **view** -- never the editor.
+- **Admin presets** (`tool_admin_presets`): *Restore this version* reverts immediately and shows a
+  results page naming what it could not revert.
+- **Policy documents** (`tool_policy`): no restore of an archived version, but a *Minor change*
+  checkbox lets the author declare at save time that an edit is not version-worthy.
+
+Both live models avoid the trap for the same reason: **neither leaves the author in an editor
+above content that has already been saved.** The wiki sends them to the read view; the question
+bank has not written anything yet. The prototype editor did the one thing neither does. The
+question bank's model won on familiarity -- "one that every CodeRunner author is likely to be
+familiar with" -- and because the editor is already shaped like it, having the *Save as new
+version* / *Save draft* pair the wiki lacks.
+
+**What that came to.** `restore_version()` is gone; `version_for_editing()` reads a version and
+refuses a number that does not exist. `edit.php` takes `fromversion` instead of `restore`, needs
+no sesskey because it writes nothing, chooses `$editing` from that version, and seeds the commit
+message for the author to edit. The version travels as a hidden field so that the save compares
+against the same baseline the form was built from, and `effective_parentid()` takes the version
+being edited, so opening an old version brings back the parent it had.
+
+**And the second half, which is the part with teeth.** *No fields changed* had two causes, not
+one. A genuinely empty version -- now refused, by `differences_from_current()`, asked by the
+editor's save and by publishing a draft. And `changes_from()` comparing only the parent and the
+overrides, so a version that changed **only the summary, the documentation or a support file**
+denied it: measured, three such versions in a row all claiming nothing had changed. Both halves
+were needed, because refusing empty versions while the description stayed blind would have left
+the phrase appearing over real changes. So `changes_from()` now reports summary and documentation,
+`prototype_repository::differences_between()` completes it with the support files a version cannot
+see for itself, and **the guard and the history's description are the same definition** -- which
+is what makes the guarantee hold rather than merely being likely.
+
+Two details worth not re-deriving. The guard is asked **after** the rename, because a name lives
+on the prototype and not on its versions: a rename-only save has already done its work and is
+reported as the save it was, not as nothing. And publishing a draft that matches the current
+version is declined rather than silently discarded -- the draft is the author's to remove.
+
+Verified over HTTP throughout: opening version 1 writes nothing, saving it appends one version
+carrying the author's own message, saving again unchanged is declined with *Nothing was saved*,
+and a rename-only save lands with *Prototype … saved* and no new version.
+
 The registry-driven shared editor component, the library view, child-prototype creation, documentation, history with diff and restore, draft and publish, and the usage report, which replaces `scripts/prototypeusage.php` rather than extending it. The push to attempts in progress is not built, because decision 11 does not pin attempts.
 
 **Built.** In order: field labels; the library view with dependant counts; the shared `settings_form` component; the editor and its form; Ace on the code fields; splitting a built-in on first edit (decision 23); change history with a per-version diff and restore; documentation through Moodle's editor; support-file editing; the usage report; draft and publish; and — added 16 November, see below — deleting a prototype.
