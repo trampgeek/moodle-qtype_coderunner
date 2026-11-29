@@ -225,6 +225,33 @@ display_tool_card(
     'warning'
 );
 
+// Clearing out the CodeRunner 5 prototype questions the upgrade left behind.
+// Site level only: they are spread across every course's bank, and the tool
+// is about the installation rather than about the course being browsed.
+if (!$courseid || $courseid == SITEID) {
+    display_tool_card(
+        get_string('mgmt_tool_cleanuplegacy_title', 'qtype_coderunner'),
+        get_string('mgmt_tool_cleanuplegacy_desc', 'qtype_coderunner'),
+        '/question/type/coderunner/scripts/cleanuplegacyprototypes.php',
+        'fa fa-broom',
+        'warning'
+    );
+}
+
+// Pruning is the manager's, because the history it trims is the manager's
+// table; it is reached from here because this is where a site administrator
+// looks for maintenance. Offered only at site level, since it is a pass over
+// every course's library rather than over the one being browsed.
+if (!$courseid || $courseid == SITEID) {
+    display_tool_card(
+        get_string('mgmt_tool_prunehistory_title', 'qtype_coderunner'),
+        get_string('mgmt_tool_prunehistory_desc', 'qtype_coderunner'),
+        '/local/coderunner_manager/prunehistory.php',
+        'fa fa-scissors',
+        'warning'
+    );
+}
+
 echo html_writer::end_tag('div'); // Row.
 
 // Analytics.

@@ -1868,12 +1868,61 @@ The prototype picker with its grouping, and the capability check on save as well
 
 The `before_course_deleted` handler; the cleanup script for legacy prototype questions; the prune script for prototype history. Documentation.
 
-**Where this stands as at 28 November.** The course-deletion handler is **built** -- as a
-`course_deleted` event observer rather than the `before_course_deleted` hook, for the reason in
-section 1.5 -- and the removal inventory below is done apart from two rows that belong to phase 4.
-What is left of M8 is the two scripts and the documentation: a cleanup script for legacy prototype
-questions, which is also `prototype_contexts()`'s last caller, and a prune script for prototype
-history.
+**Where this stands as at 30 November. Both scripts are built; what is left of M8 is the
+documentation.** The course-deletion handler was built on 28 November -- as a `course_deleted`
+event observer rather than the `before_course_deleted` hook, for the reason in section 1.5 -- and
+the removal inventory below is done apart from two rows that belong to phase 4.
+
+**The prune script** is `local/coderunner_manager/prunehistory.php`, with `prunable_versions()`,
+`prune_history()` and `prune_all_histories()` on the repository. It lives in the manager because
+the history it trims is the manager's table, and is reached from the question type's management
+page, which is where an administrator looks for maintenance.
+
+*What is still in use turned out to be a two-item list*, which is what makes the script simple:
+the current version and the draft. Decision 11 defers pinning attempts to prototype versions past
+6.0, so nothing else refers to a version row -- **checked rather than assumed**, since the whole
+safety of pruning rests on it: nothing in either plugin reads or writes the `_prototypeversions`
+variable pinning would have used. The design's phrase "plus any that are still in use" therefore
+costs two lookups rather than a scan of `question_attempt_step_data`, which the table at the end
+of decision 11 already predicted.
+
+*Version numbers are not renumbered* and the gaps are left showing: they are what a commit message
+refers to and what an author will have written down. One consequence worth knowing is that the
+history describes each version against the one before it, so after a prune a survivor is described
+against its surviving predecessor -- a larger change than it was, and the only one the history can
+still account for.
+
+*The site-wide loop is in the repository rather than in the page*, which is a testing decision
+with a general lesson: a page whose destructive half can only be exercised by trimming every real
+history on an installation is a page that goes untested. `prune_all_histories()` is unit-tested;
+the page is a thin shell over it. Verified against the development site read-only -- with 10 kept
+it offered nothing, with 3 it offered 23 versions across 7 prototypes -- and deliberately *not*
+confirmed there, because that would have thrown away real history.
+
+**The cleanup script** is `question/type/coderunner/scripts/cleanuplegacyprototypes.php`, with the
+analysis in `classes/v6/legacy_prototype_cleanup.php`. It is the last caller of
+`prototype_contexts()`, and it uses it exactly as the old resolver did -- the contexts a question
+would search for its prototype by name are the places where deleting a prototype question could
+hurt it.
+
+*A prototype question may go only if both halves say so.* **Converted**: the manager must hold a
+prototype of that name at the question's scope, where scope is `prototype_installer::scope_of()`'s
+rule, the course of the bank's context or the site for the front page's. **Not still needed**: no
+question with a null `prototypeid` may reach it by name, counted by expanding
+`prototype_contexts()` for each such question. Both are counted rather than merely tested, because
+an administrator deciding whether to run it wants to see why a row is held back.
+
+*Measured against the development site*, which is what gives the rules their shape: 120 prototype
+questions across 510 versions, of which 116 were deletable and **four held back as not converted**
+-- `TwaddleToo` and `twaddle_too`, with no prototype of that name in the manager at all. That is
+the ordinary case rather than an edge one: the snapshot runs on upgrade and is create-only, so a
+prototype question written since the last upgrade has not been converted yet, and deleting it
+would lose the only copy of its definition. The page says so and names the remedy.
+
+*Deletion goes through `question_delete_question()`*, which refuses to delete a question an
+activity still uses and hides that version instead. A prototype question is never attempted, so
+that should not arise -- but one dragged into a quiz by mistake is exactly what a real site has,
+and the outcome is then reported as hidden rather than counted as a deletion.
 
 **The removal inventory.** The CodeRunner 5 prototype machinery comes out in pieces, as each piece's last caller goes, which risks a remnant surviving because no single milestone owns it. So it is listed here, and M8 is not done while anything on the list is still present.
 
