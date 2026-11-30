@@ -175,6 +175,56 @@ the banner names the two ways out, and the refusal says that no replacement has 
 but a dead end, and the message that states it should name the way out. This one asked for an
 action -- install the missing prototype -- that was impossible in the case that actually occurred.
 
+## 0c. A prototype that appears repairs the questions that were waiting for it
+
+**Found by fixing 0b, and the thing that made the banner's advice false.** The banner told the
+author to *(re)install the prototype*, and the author's objection was exact: installing it does
+nothing, because the question has a null `prototypeid` and nothing re-resolves it. It was worse
+than that. `question_migrator::resolve_prototype()` looked for a CodeRunner 5 prototype
+**question** of the name and then for the prototype snapshotted from it -- and 6.0 has no way to
+create a prototype question, since they went on 28 November. So the only way an author can
+install a question type, which is to create a prototype in the manager, was invisible to
+resolution. Every broken question on the development site was in exactly that state: five names
+asked for, not one of them held by a prototype question visible from the asking question's course.
+
+**Two changes, and the second is the author's.**
+
+Resolution now falls back to *the manager's own* name rule when there is no prototype question to
+go on: the prototype of that name in the question's own course, else at site scope, which
+`prototype_repository::find_by_name_for_course()` is already documented as "the lookup the
+question type uses when it has only a name to go on". A name is unique among one course's
+prototypes and all site prototypes together, so that is at most one prototype and needs no
+tie-break. **Another course's prototype of the name is not taken**: a question may be built on
+one, but only because an author chose it, and the development site shows why -- two prototypes
+named `robot_turtle`, in courses 6 and 27, with two broken questions asking for that name in
+course 15, and nothing able to say which was meant. The fallback also catches a prototype
+question the snapshot skipped, which means `prototypetype = 1`: an ancient release's built-in,
+left in the bank for ever because nothing deletes it, resolving to a question and then to
+nothing. coderunner.org.nz's `python3_pylint_prog` questions were candidates for that, the pylint
+types having been built-ins in CodeRunner 2 before they moved to the sample file.
+
+And **a prototype that takes a new name sweeps the questions waiting for it**, in
+`prototype_repository::create()` and `rename()` by way of
+`prototype_installer::sweep_for_new_name()`. The author's proposal, and better than the *Repair
+broken questions* button it replaced: a prototype save is a rare operation, so it can afford to
+ask whether anyone was waiting. Nothing happens unless some question actually names it, which is
+the common case -- a new question type nobody has used -- and costs one existence check.
+`question_migrator::resolve_waiting_for()` is `migrate()` restricted to that one name and to
+versions with no prototype, which is what makes it safe inside a save: the work is bounded by how
+many questions asked for the name, not by the size of the bank. Past `MAX_INLINE_SWEEP`
+questions, which only a site in the middle of its first migration reaches, the adhoc task takes
+over. Bulk creation -- `install_builtins()`, `snapshot_user_prototypes()` -- suppresses the
+per-name sweep through `without_name_sweeps()`, because every question on such a site is waiting
+and the task sweeps once at the end anyway. A course restore is deliberately not a caller: it is
+bulk too, and asks for its own sweep through `queue_migration()`.
+
+**What is still not automatic is a wrong name**, which was the case that started this: nine
+questions asking for `python3_pylint_prog` that wanted `c_function`. The author's route is a shim
+-- create a prototype of the silly name whose parent is the right one, which the sweep then
+adopts for every question of that name -- followed by the reparenting tool of item 25 below to
+move those questions onto the real prototype and leave the shim deletable. That tool is still to
+be built.
+
 ## 1. The *to check* items, resolved
 
 ### 1.1 Precheck-mapped questions — the note is right
