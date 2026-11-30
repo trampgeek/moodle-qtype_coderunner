@@ -144,6 +144,37 @@ one -- the migration test creates the front page's **system-type** bank through
 ingredient that makes the duplicate appear and which a plain `create_module('qbank')` does not
 give.
 
+## 0b. A broken question has to be repairable through its form
+
+**Reported from coderunner.org.nz on 30 November, straight after 0a.** Three of the questions the
+re-sweep could not resolve asked for `python3_pylint_prog`, and the name was simply *wrong*: what
+they wanted was the built-in `c_function`, by what route nobody knows. The author did the obvious
+thing -- opened one, chose `c_function` in the picker, pressed *Save changes* -- and was refused
+with *This question cannot be saved until the prototype it needs exists*. There was no way
+forward: the prototype the banner asked him to install is one nobody wants on the site, and even
+installed it would have been the wrong question type.
+
+**The guard was right about the danger and wrong about the facts.** It refused *every* save of a
+question whose `prototypeid` is null, because `set_legacy_columns()` writes `coderunnertype` from
+the chosen prototype, so a save would overwrite the name of the type the question wants -- the
+only record of it, and what the sweep resolves against. The stated reason was that "the picker
+falls back to the first prototype of the course when it is handed nothing", so the form was
+offering a choice the author had not made. That has not been true since *Choose...* was given a
+group of its own in `scope_picker::menu_element()`: rendering question 40404 of the development
+site, which asks for the absent `python3_cosc121`, gives a menu of 49 options with *Choose...*
+selected and no prototype chosen.
+
+So the refusal now asks whether the author has chosen anything. Nothing chosen is still refused,
+and that is still the ordinary case -- an author who opened a broken question to read it and
+pressed *Save changes*. **A chosen prototype is a different act and is allowed**, because an
+author who picks a type in a menu that offered them nothing until they did has said what the
+question should be, and taking that choice is the only repair there is. Both messages say so now:
+the banner names the two ways out, and the refusal says that no replacement has been chosen.
+
+**The lesson worth keeping.** A guard whose condition the author cannot clear is not a safeguard
+but a dead end, and the message that states it should name the way out. This one asked for an
+action -- install the missing prototype -- that was impossible in the case that actually occurred.
+
 ## 1. The *to check* items, resolved
 
 ### 1.1 Precheck-mapped questions — the note is right

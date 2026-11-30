@@ -752,9 +752,21 @@ class qtype_coderunner extends question_type {
 
         // Convert penalty regime string to generic form without '%'s and with
         // ', ' as a separator. Unless it's Twig when we just hope for the best.
-        if (!preg_match('/{{.*}}/', trim($question->penaltyregime))) {
+        //
+        // Nothing to tidy is skipped rather than tidied. The field arrives
+        // here as **null** whenever the question inherits it -- that is what
+        // the loop above means by "null is inherited", and a greyed control is
+        // not submitted at all -- and every function in the block took that
+        // null as a string, which PHP 8.1 deprecates and 8.5 says so about
+        // loudly. There is no value in it either way: on a form save
+        // set_legacy_columns() writes this column from the overrides document
+        // afterwards, so what the tidying produced is discarded (the same
+        // point legacy_converter::cast() makes about the sandbox menu's
+        // DEFAULT, naming this line).
+        $penaltyregime = (string) ($question->penaltyregime ?? '');
+        if ($penaltyregime !== '' && !preg_match('/{{.*}}/', trim($penaltyregime))) {
             // It's not a Twig expression so do the tidying.
-            $penaltyregime = str_replace('%', '', $question->penaltyregime);
+            $penaltyregime = str_replace('%', '', $penaltyregime);
             $penaltyregime = str_replace(',', ', ', $penaltyregime);
             $question->penaltyregime = preg_replace('/ *,? +/', ', ', $penaltyregime);
         }

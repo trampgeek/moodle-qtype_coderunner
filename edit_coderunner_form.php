@@ -448,8 +448,9 @@ class qtype_coderunner_edit_form extends question_edit_form {
      *
      * The form still loads and every other control still works, because the
      * question's content is worth reading and rescuing -- its template, its
-     * test cases, its sample answer. What it must not do is save: see
-     * {@see validation()}.
+     * test cases, its sample answer. What it must not do is save *silently*,
+     * adopting a type nobody chose; a type the author picks deliberately is
+     * how such a question is repaired. See {@see validation()}.
      *
      * @param \MoodleQuickForm $mform the form being built.
      */
@@ -1360,16 +1361,33 @@ class qtype_coderunner_edit_form extends question_edit_form {
             ];
         }
 
-        if ($this->is_missing_prototype_question()) {
-            // The picker falls back to the first prototype of the course when
-            // it is handed nothing, so this form is offering a choice the
-            // author did not make. Saving would take it: set_legacy_columns()
-            // writes `coderunnertype` from the chosen prototype, so the name
-            // of the type the question actually wants -- the only record of
-            // it, and what the sweep resolves against -- would be gone.
+        if ($this->is_missing_prototype_question() && empty($data[prototype_picker::FIELD])) {
+            // Saving writes `coderunnertype` from the chosen prototype
+            // (set_legacy_columns()), so a save with nothing chosen would
+            // replace the name of the type the question wants -- the only
+            // record of it, and what the sweep resolves against -- with
+            // whichever type the form happened to show. The menu opens on
+            // *Choose...* for such a question, so nothing chosen is the
+            // ordinary case: an author who opened a broken question to read
+            // it and pressed Save changes.
+            //
+            // **A chosen prototype is a different thing, and is allowed.**
+            // The author has named the type this question should use, in a
+            // menu that offered them nothing until they did, and taking that
+            // choice is the only way to repair a question whose recorded name
+            // is simply wrong -- as on coderunner.org.nz, where three
+            // questions asked for `python3_pylint_prog` and wanted
+            // `c_function`. Refusing it left them uneditable: the name could
+            // not be corrected through the form, and the prototype the banner
+            // asked for was one nobody wanted installed.
+            //
             // Refused before the parent is consulted, as above.
             return [
-                self::MISSING_PROTOTYPE_ELEMENT => get_string('missingprototypenosave', 'qtype_coderunner'),
+                self::MISSING_PROTOTYPE_ELEMENT => get_string(
+                    'missingprototypenosave',
+                    'qtype_coderunner',
+                    ['crtype' => s((string) ($this->question->options->coderunnertype ?? ''))]
+                ),
             ];
         }
 

@@ -723,25 +723,21 @@ final class question_form_test extends \advanced_testcase {
     }
 
     /**
-     * A question whose prototype cannot be found says so, and will not save.
+     * A question whose prototype cannot be found says so, and will not save
+     * while the author has chosen nothing in its place.
      *
-     * The picker falls back to the first prototype of the course when it is
-     * handed nothing, so such a question presented as though the author had
-     * chosen a type they had not. Saving took that choice:
-     * `set_legacy_columns()` writes `coderunnertype` from the chosen
-     * prototype, so the name of the type the question actually wants -- the
-     * only record of it, and what the migration sweep resolves against --
-     * was overwritten. Silent, and unrecoverable afterwards.
+     * Saving writes `coderunnertype` from the chosen prototype
+     * (`set_legacy_columns()`), so a save with the menu still on *Choose...*
+     * would overwrite the name of the type the question wants -- the only
+     * record of it, and what the migration sweep resolves against -- with
+     * whichever type the form happened to show. Silent, and unrecoverable
+     * afterwards.
      *
      * The banner is checked by rendering; what cannot be seen that way, and
      * is the half that matters, is that the save is refused.
      */
     public function test_a_question_with_no_prototype_says_so_and_will_not_save(): void {
-        $this->make_prototype('python3');
-        $questiondata = $this->make_question('python3');
-        // What an import, or a restore of a course whose prototypes have not
-        // been snapshotted yet, leaves behind.
-        $questiondata->options->prototypeid = null;
+        $questiondata = $this->broken_question();
 
         $form = $this->build_form($questiondata);
 
@@ -756,9 +752,10 @@ final class question_form_test extends \advanced_testcase {
             'questiontext' => ['text' => 'Write sqr.', 'format' => FORMAT_HTML],
             'generalfeedback' => ['text' => '', 'format' => FORMAT_HTML],
             'defaultmark' => 1,
-            // The first prototype of the course, which is what the picker
-            // offers and what an unwary save would adopt.
-            prototype_picker::FIELD => $this->make_prototype('aaa_first')->id,
+            // What the menu posts while it is on *Choose...*, which is where
+            // it opens for a question with no prototype: `setType(PARAM_INT)`
+            // turns the placeholder's empty value into 0.
+            prototype_picker::FIELD => 0,
         ], []);
 
         $this->assertArrayHasKey(
@@ -766,5 +763,80 @@ final class question_form_test extends \advanced_testcase {
             $errors,
             'A question with no prototype was allowed to save, adopting a type nobody chose.'
         );
+        $this->assertStringContainsString(
+            'python3_pylint_prog',
+            $errors[\qtype_coderunner_edit_form::MISSING_PROTOTYPE_ELEMENT],
+            'The refusal did not name the type the question is asking for.'
+        );
+    }
+
+    /**
+     * ...and saves once the author names the type it should use.
+     *
+     * The repair path, and the only one there is. A question whose recorded
+     * name is simply wrong -- three on coderunner.org.nz asked for
+     * `python3_pylint_prog` and wanted `c_function` -- cannot be mended by
+     * installing what the banner asks for, because nobody wants that
+     * prototype on the site. Choosing the right type in a menu that offered
+     * nothing until the author did is a deliberate act, and taking it is what
+     * makes the question editable again.
+     */
+    public function test_a_question_with_no_prototype_is_repaired_by_choosing_one(): void {
+        $questiondata = $this->broken_question();
+        $chosen = $this->make_prototype('c_function');
+
+        $errors = $this->build_form($questiondata)->validation([
+            'category' => $this->category->id . ',' . $this->category->contextid,
+            'name' => 'Broken question',
+            'questiontext' => ['text' => 'Write sqr.', 'format' => FORMAT_HTML],
+            'generalfeedback' => ['text' => '', 'format' => FORMAT_HTML],
+            'defaultmark' => 1,
+            prototype_picker::FIELD => $chosen->id,
+            'validateonsave' => 0,
+            // Not submitting the penalty regime, which is what a question
+            // that inherits it does: the control is greyed, and a greyed
+            // control is not submitted. `clean_question_form()` therefore
+            // meets it as null, which is the case this is the only coverage
+            // of.
+            'testcode' => ['print(sqr(2))'],
+            'stdin' => [''],
+            'expected' => ["4\n"],
+            'extra' => [''],
+            'mark' => ['1.0'],
+            'ordering' => ['10'],
+            'useasexample' => ['0'],
+            'display' => ['SHOW'],
+            'hiderestiffail' => ['0'],
+        ], []);
+
+        $this->assertArrayNotHasKey(
+            \qtype_coderunner_edit_form::MISSING_PROTOTYPE_ELEMENT,
+            $errors,
+            'A broken question could not be repaired by choosing the type it should use.'
+        );
+        $this->assertArrayNotHasKey(
+            prototype_picker::GROUP,
+            $errors,
+            'The chosen prototype was refused.'
+        );
+    }
+
+    /**
+     * A saved question asking for a type that does not exist here.
+     *
+     * The state the live site's three unresolvable questions are in: a name in
+     * `coderunnertype` that nothing on the site answers to, and a null
+     * `prototypeid`. An import, or a restore of a course whose prototypes have
+     * not been snapshotted yet, leaves the same thing behind.
+     *
+     * @return \stdClass the question data.
+     */
+    private function broken_question(): \stdClass {
+        $this->make_prototype('python3');
+        $questiondata = $this->make_question('python3');
+        $questiondata->options->coderunnertype = 'python3_pylint_prog';
+        $questiondata->options->prototypeid = null;
+
+        return $questiondata;
     }
 }

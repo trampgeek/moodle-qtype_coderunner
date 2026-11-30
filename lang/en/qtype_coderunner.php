@@ -511,9 +511,8 @@ $string['mgmt_tool_questionbrowser_title'] = 'CodeRunner Question Browser';
 $string['missinganswers'] = 'missing answers';
 $string['missingorbadfraction'] = 'Bad or missing fraction in output from template grader. Output was: {$a->output}';
 $string['missingoutput'] = 'You must supply the expected output from this test case.';
-$string['missingprototype'] = 'This question was defined to be of type \'{$a->crtype}\' but the prototype does not exist, or is unavailable in this context. You should Cancel and try to (re)install the prototype.
-Proceed to edit only if you know what you are doing!';
-$string['missingprototypenosave'] = 'This question cannot be saved until the prototype it needs exists. Saving now would replace the name of the type it wants with whichever type this form is showing, which is not a choice you made.';
+$string['missingprototype'] = 'This question was defined to be of type \'{$a->crtype}\' but the prototype does not exist, or is unavailable in this context. Either Cancel and (re)install that question type, or, if the name recorded is simply wrong, choose below the question type this question should use: saving then replaces \'{$a->crtype}\' with your choice. Everything else on this form is the question\'s own and is shown as it was saved.';
+$string['missingprototypenosave'] = 'This question asks for the question type \'{$a->crtype}\', which does not exist here, and no replacement has been chosen. Saving now would record whichever type this form happens to show, which is not a choice you made. Choose the question type this question should use, or Cancel and (re)install \'{$a->crtype}\'.';
 $string['missingprototypes'] = 'Missing prototypes';
 $string['missingprototypewhenrunning'] = 'Broken question (missing or duplicate prototype \'{$a->crtype}\'). Cannot be run.';
 $string['missinguiparams'] = 'The following UI parameters are required but not defined: ';
