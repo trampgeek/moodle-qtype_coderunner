@@ -1,4 +1,7 @@
 {
+    "config": {
+        "vendor-dir": "thirdparty"
+    },
     "require": {
         "twig/twig": "^3.0"
     }

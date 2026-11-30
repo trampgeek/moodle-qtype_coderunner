@@ -1,15 +1,43 @@
 <?xml version="1.0"?>
 <libraries>
     <library>
-	<location>vendor/twig</location>
+        <location>thirdparty/twig</location>
         <name>Twig</name>
-        <version>1.28.2</version>
-        <license>BSD 3-Clause</license>
+        <description>Template engine, used to expand a question's template into the program that is run on the sandbox.</description>
+        <version>3.30.0</version>
+        <license>BSD-3-Clause</license>
+        <repository>https://github.com/twigphp/Twig</repository>
+    </library>
+    <library>
+        <location>thirdparty/symfony</location>
+        <name>symfony/deprecation-contracts</name>
+        <description>A generic function and convention to trigger deprecation notices. Required by Twig.</description>
+        <version>3.7.1</version>
+        <license>MIT</license>
+        <repository>https://github.com/symfony/deprecation-contracts</repository>
+    </library>
+    <library>
+        <location>thirdparty/symfony</location>
+        <name>symfony/polyfill-ctype</name>
+        <description>Polyfill for the ctype extension. Required by Twig.</description>
+        <version>1.37.0</version>
+        <license>MIT</license>
+        <repository>https://github.com/symfony/polyfill-ctype</repository>
+    </library>
+    <library>
+        <location>thirdparty/symfony</location>
+        <name>symfony/polyfill-mbstring</name>
+        <description>Polyfill for the mbstring extension. Required by Twig.</description>
+        <version>1.38.2</version>
+        <license>MIT</license>
+        <repository>https://github.com/symfony/polyfill-mbstring</repository>
     </library>
     <library>
         <location>ace</location>
         <name>Ace</name>
-        <version>1.2.5</version>
-        <license>BSD 3-Clause</license>
+        <description>Code editor, used for the answer box and for the code fields of the question authoring form.</description>
+        <version>1.4.13</version>
+        <license>BSD-3-Clause</license>
+        <repository>https://github.com/ajaxorg/ace</repository>
     </library>
 </libraries>
