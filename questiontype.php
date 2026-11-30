@@ -619,19 +619,30 @@ class qtype_coderunner extends question_type {
 
     /**
      * Return a list of the contexts in which accessible prototypes might exist.
+     *
+     * Public so that the prototype health report can search exactly the same
+     * set of contexts as prototype resolution does at run time.
+     *
      * @param context $context The context in which we're asking for prototypes.
      * @return a list of contextids in which we'll look for prototypes.
      */
-    private static function prototype_contexts($context) {
+    public static function prototype_contexts($context) {
         // Get the course in which the context is located.
         $contextids = [];
         if (qtype_coderunner_util::using_mod_qbank()) {
             // Code for Moodle >= 4.6.
+            // A site may have no system-level question bank, and that is not an
+            // error: it simply has no site-wide prototype questions, so there is
+            // one fewer context to search. This used to throw, which was
+            // defensible only while update_question_types() guaranteed the bank
+            // existed -- it created one if there was none, as a side effect of
+            // installing the prototype questions there. The health report would
+            // otherwise raise a coding exception on any site that has never had
+            // one.
             $frontpageqbank = question_bank_helper::get_default_open_instance_system_type(get_site());
-            if ($frontpageqbank === null) {
-                throw new coding_exception('prototype_contexts: no system-level question bank found');
+            if ($frontpageqbank !== null) {
+                $contextids[] = $frontpageqbank->context->id;
             }
-            $contextids[] = $frontpageqbank->context->id;
             $course = $context->get_course_context(false);
             if ($course) {
                 $courseid = $course->instanceid;
@@ -647,7 +658,17 @@ class qtype_coderunner extends question_type {
             // Pre 4.6 code.
             $contextids = $context->get_parent_context_ids(true);
         }
-        return $contextids;
+
+        // Distinct, because for a question in the front page course the site
+        // bank is also one of that course's banks, and so was added twice.
+        // get_prototype() never noticed: it hands this list to a single SQL IN
+        // clause and keys the result by question id, where a repeat costs
+        // nothing. A caller that walks the list instead counts the same
+        // prototype once per repeat, and the health report walks it -- which
+        // would report every front page question as having a duplicated
+        // prototype. The same fault broke the CodeRunner 6 migration of
+        // coderunner.org.nz; reported 30 November 2026.
+        return array_values(array_unique($contextids));
     }
 
     /**

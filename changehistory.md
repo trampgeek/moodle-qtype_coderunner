@@ -1,5 +1,23 @@
 # CHANGE HISTORY
 
+### December 1 2026, 5.10.10
+ * New: a prototype health check, backported from CodeRunner 6 and reached from the
+   *Prototype management* section of the CodeRunner management page. For a chosen course, or
+   for every course an administrator can manage, it lists the questions whose prototype is
+   missing, duplicated or ambiguous, and the prototype questions that will need attention
+   before an upgrade to CodeRunner 6: duplicated and shadowed names, clashing template
+   parameters and stranded global extra. It is the same file that runs under CodeRunner 6, so
+   a site can see what the upgrade will and will not be able to convert before it upgrades.
+ * Bug fix: prototype_contexts() threw a coding exception on a site with no system-level
+   question bank. That is not an error -- such a site simply has no site-wide prototype
+   questions -- and it only ever held while the installer created that bank as a side effect
+   of installing the prototype questions, which it no longer does.
+ * Bug fix: prototype_contexts() returned the front page's question bank twice for a question
+   in the front page course, where the site bank is also one of that course's banks.
+   get_prototype() never noticed, because it hands the list to a single SQL IN clause, but a
+   caller that walks the list counts the same prototype twice -- which would report every
+   front page question as having a duplicated prototype.
+
 ### November 2 2026, 5.10.9
  * Bug fix: get_prototype (and get_all_prototypes) counted hidden question versions, so
    deleting a duplicate prototype in the question bank did not cure the resulting
