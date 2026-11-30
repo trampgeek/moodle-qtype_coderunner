@@ -218,6 +218,15 @@ per-name sweep through `without_name_sweeps()`, because every question on such a
 and the task sweeps once at the end anyway. A course restore is deliberately not a caller: it is
 bulk too, and asks for its own sweep through `queue_migration()`.
 
+**The diagnosis is a script**, `local/coderunner_manager/cli/report_broken_questions.php`:
+per name asked for, and within that per course, how many question versions are waiting and how
+many of those are current, what holds the name and where, and which of the three answers applies.
+It is deliberately unlinked from the management pages -- it answers a question an administrator
+has to know enough to ask, and its output is a diagnosis rather than an action. On the development
+site it shows the useful detail that of 21 waiting versions only **5 are current**: the rest are
+superseded versions that nobody attempts, so the number of broken questions an author would meet
+is much smaller than the number the sweep reports.
+
 **What is still not automatic is a wrong name**, which was the case that started this: nine
 questions asking for `python3_pylint_prog` that wanted `c_function`. The author's route is a shim
 -- create a prototype of the silly name whose parent is the right one, which the sweep then
