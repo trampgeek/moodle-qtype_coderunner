@@ -115,10 +115,20 @@ class prototype_health {
         // The question contexts are the prototype contexts less the front page's
         // bank, which is searched for prototypes from every course but holds
         // questions belonging to the site course rather than to this one.
-        $questioncontextids = array_values(array_diff(
-            $prototypecontextids,
-            [self::frontpage_bank_contextid()]
-        ));
+        //
+        // **Unless this *is* the site course**, where that bank is exactly
+        // where its own questions live, and subtracting it left nothing to
+        // examine: the front page's report ran, looked at no questions and
+        // printed nothing, which is how a site whose every front page question
+        // was broken still got a clean report. Reported from coderunner.org.nz
+        // on 30 November, alongside the duplicate-context fault in
+        // `prototype_contexts()` that broke those questions in the first
+        // place. One cause behind both: the front page is a course whose own
+        // bank is also the site bank, and two places assumed those were
+        // different things.
+        $questioncontextids = $courseid == SITEID
+            ? $prototypecontextids
+            : array_values(array_diff($prototypecontextids, [self::frontpage_bank_contextid()]));
 
         $prototypes = self::load_prototypes($prototypecontextids);
         $questions = self::load_questions($questioncontextids, $versions);

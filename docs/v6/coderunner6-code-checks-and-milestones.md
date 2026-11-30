@@ -95,6 +95,55 @@ One new lint error, in `question.php`: the class comment was `/*` and is now `/*
 
 Line numbers are from Moodle 5.2.1 and will drift; the surrounding function names are the durable reference. Paths are relative to Moodle's `public/` directory **except** `admin/cli/`, which in Moodle 5.x sits at the repository root, outside the document root (`public/admin/cli` does not exist). That matters for the comparison script in milestone 1.
 
+## 0a. The front page is a course whose own bank is also the site bank
+
+**Two faults from one assumption, reported from coderunner.org.nz on 30 November and fixed the
+same day.** The site had been upgraded to 6.0; the adhoc queue was empty, the courses all worked,
+and **every question in the front page course reported *Missing or broken prototype***, in the
+attempt and in the editor alike. The prototype manager showed no front page questions among
+python3's dependants.
+
+**The cause.** `qtype_coderunner::prototype_contexts()` adds the site's question bank
+unconditionally, then adds every bank of the question's own course. For a question *in the front
+page course* those are the same bank, so the context came back twice -- measured on the
+development site as `[14, 14]`, against 13 distinct contexts for an ordinary course.
+
+CodeRunner 5 never noticed, and that is the whole reason this survived into 6.0:
+`get_prototype()` hands the list to a single SQL `IN` clause and keys the result by question id,
+where a repeat costs nothing. `question_migrator::resolve_prototype()` walks the list in PHP
+instead and appends each hit, so one prototype seen twice became `count($visible) === 2`, read as
+*more than one of that name*, and the question was left with a null `prototypeid`. Every other
+course sees the site bank once and resolved normally -- which is exactly the asymmetry reported.
+
+Fixed at source, `array_values(array_unique($contextids))`, because three callers now expand that
+list: the migration, M8's legacy-question cleanup script (where a duplicate inflates the
+*still needed* count) and the old resolver.
+
+**The second fault is why nobody saw it coming.** The author ran *Check every course* and got a
+clean report. The front page **was** visited -- `bulk_tester::get_all_courses()` includes it --
+but `prototype_health::analyse()` subtracted the site bank from the contexts it examines, on the
+sound grounds that it holds the site course's questions rather than this course's. For the front
+page that removed the only bank its questions are in, so the report examined **zero** questions
+and printed nothing. A site whose every front page question was broken therefore got a clean bill
+of health. The subtraction is now skipped when the course being reported on is the site course.
+
+**And a third thing, about recovery.** A site already in this state does not repair itself on
+upgrade. The sweep's pending set is `overrides IS NULL OR prototypeid IS NULL`, so re-running it
+does fix these questions -- but `queue_migration_if_needed()`, which runs on every upgrade, asks
+only whether some question has *no overrides document*. These have one: the migration converted
+them and failed only to resolve the reference. That narrowness is deliberate and recorded under
+`queue_migration()` -- it cannot tell a question waiting for its prototype from one that is simply
+broken, of which a real site has hundreds -- so the re-sweep is queued by a one-off,
+version-guarded step in the manager's `db/upgrade.php` instead.
+
+**The lesson worth keeping.** Both faults are the same mistake: treating *the site bank* and
+*this course's bank* as necessarily different things. They are, for every course but one. Anything
+that enumerates banks per course wants a test with the course set to `SITEID`, and both fixes have
+one -- the migration test creates the front page's **system-type** bank through
+`question_bank_helper::get_default_open_instance_system_type(get_site(), true)`, which is the
+ingredient that makes the duplicate appear and which a plain `create_module('qbank')` does not
+give.
+
 ## 1. The *to check* items, resolved
 
 ### 1.1 Precheck-mapped questions — the note is right

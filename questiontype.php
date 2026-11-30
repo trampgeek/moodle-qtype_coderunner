@@ -1163,7 +1163,17 @@ class qtype_coderunner extends question_type {
             // Pre 4.6 code.
             $contextids = $context->get_parent_context_ids(true);
         }
-        return $contextids;
+
+        // **Distinct, because for a question in the front page course the
+        // site bank is also one of that course's banks** and so was added
+        // twice. CodeRunner 5 never noticed: get_prototype() hands this list
+        // to a single SQL `IN` clause and keys the result by question id, so a
+        // repeat cost nothing. A caller that walks the list instead counts the
+        // same prototype once per repeat -- which is how every question in the
+        // front page course came to report "Missing or broken prototype"
+        // after the 6.0 upgrade of coderunner.org.nz, the migration reading
+        // one prototype seen twice as two of that name. Reported 30 November.
+        return array_values(array_unique($contextids));
     }
 
     /**

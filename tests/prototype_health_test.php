@@ -104,6 +104,37 @@ final class prototype_health_test extends \qtype_coderunner_testcase {
     }
 
     /**
+     * The front page's own questions are examined, not skipped.
+     *
+     * Reported from coderunner.org.nz on 30 November: every question in the
+     * front page course was broken, and *Check every course* still gave a
+     * clean report. The front page was visited -- `get_all_courses()` includes
+     * it -- but `analyse()` subtracted the site's bank from the contexts it
+     * examines, on the grounds that it holds the site course's questions
+     * rather than this course's. True of every other course, and for the front
+     * page it removed the only bank its questions are in, leaving nothing to
+     * look at.
+     */
+    public function test_the_front_page_course_has_its_questions_examined(): void {
+        // The front page's own bank, which is both the site bank and this
+        // course's bank -- the coincidence the fault turned on.
+        $systembank = \core_question\local\bank\question_bank_helper::get_default_open_instance_system_type(
+            get_site(),
+            true
+        );
+        $this->bankcontextid = (int) $systembank->context->id;
+
+        $this->make_plain_question('no_such_prototype');
+        $this->empty_the_manager();
+
+        $result = prototype_health::analyse(SITEID);
+
+        $this->assertSame(1, $result->numquestions, 'The front page question was not examined at all.');
+        $this->assertCount(1, $result->missing, 'And so its broken prototype went unreported.');
+        $this->assertSame('no_such_prototype', reset($result->missing)->coderunnertype);
+    }
+
+    /**
      * A question naming a prototype that does not exist is reported as missing,
      * which is the condition that breaks it at run time.
      */
