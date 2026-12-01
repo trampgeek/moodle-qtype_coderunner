@@ -449,11 +449,20 @@ The above description is somewhat simplified, in the following ways:
 
 ## Question types
 
-CodeRunner support a wide variety of question types and can easily be
+CodeRunner supports a wide variety of question types and can easily be
 extended to support others. A CodeRunner question type is defined by a
-*question prototype*, which specifies run time parameters like the execution
-language and sandbox and also the template that define how a test program is built from the
+*prototype*, which specifies run time parameters like the execution
+language and sandbox and also the template that defines how a test program is built from the
 question's test-cases plus the student's submission.
+
+Prototypes are not questions. They live in the prototype manager
+(*local_coderunner_manager*), which CodeRunner requires and which installs alongside it, and
+each question records *which* prototype it is built on. Every question asks its prototype for
+the value of each setting and overrides only what it needs; a prototype in turn may be built on
+another prototype, so a question's settings come from a *chain* that ends at the site-wide
+*Site defaults*. See [Prototypes and inheritance](#prototypes-and-inheritance) for what that
+means when you author a question, and
+[Creating your own question types](#creating-your-own-question-types) for how to make one.
 
 The prototype also
 defines whether the correctness of the student's submission is assessed by use
@@ -504,6 +513,42 @@ each test case or a *combinator template*, which has the ability to define a pro
 multiple test cases into a single run. Templates are explained in the [Templates](#templates)
 section.
 
+### Prototypes and inheritance
+
+Every CodeRunner question is built on a prototype, and the question form shows which one in the
+*Question type* menu at the top. Where more than one course's prototypes are available the menu
+is preceded by a *From ... use ...* pair, so you can take a type from your own course, from the
+site-wide library, or from another course that has shared one with you. Beside the menu is the
+chain the choice inherits through, and the *Question type details* panel below shows that type's
+documentation, written by whoever created it.
+
+Everything else on the form is a *setting*, and every setting has an **Inherit** checkbox:
+
+ * Ticked, the question takes the value from its prototype — or from that prototype's parent, and
+   so on up the chain — and the note beside the field says where it comes from, for example
+   *Inherited from python3_scratchpad*. Change the prototype later and the question follows.
+ * Unticked, the question holds its own value and stops following the chain for that one field.
+   Nothing else is affected: overriding the template does not freeze the memory limit.
+
+That is the difference most worth understanding. A question overrides the fields it needs and no
+others, so a prototype remains the one place to fix a compiler flag, a time limit or a style
+check for every question built on it.
+
+**Template parameters are merged rather than replaced.** A question's template parameters are
+combined with those of its prototype and its ancestors, so a question can set one parameter
+without restating the rest. The same is true of a prototype and *its* parent.
+
+**Prototypes may be built on prototypes.** A chain can be as deep as you find useful, and it
+always ends at *Site defaults*, a single site-wide prototype holding the values that apply when
+nothing else sets them. A site administrator can edit *Site defaults*; it cannot be deleted.
+
+A question whose prototype cannot be found reports *Missing or broken prototype* when attempted,
+and says so in the editor. That is rare in CodeRunner 6, since a question refers to its prototype
+directly rather than by name, but it can happen if the prototype is deleted or if a question
+arrives from another site without it. The editor explains both ways out: install or create a
+question type of the name the question is asking for, which repairs every question waiting for
+it, or choose the type the question should use and save.
+
 ### An example question type
 
 The C-function question type expects students to submit a C function, plus possible
@@ -543,21 +588,18 @@ on [Templates](#templates) for more details.
 ### Built-in question types
 
 The file `<moodlehome>/question/type/coderunner/db/builtin_PROTOTYPES.xml`
-is a moodle-xml export format file containing the definitions of all the
-built-in question types. During installation, and at the end of any version upgrade,
-the prototype questions from that file are all loaded into a category
-`CR_PROTOTYPES` which lives either in the system context prior to Moodle 5.0 or in the 
-Front Page course's "System shared question bank" for Moodle 5.0 or later.
+holds the definitions of all the built-in question types. Installing CodeRunner, and every
+later upgrade, loads them into the prototype manager at *Site* scope, where they are available
+to every course on the site. They are marked as built-in, and each upgrade rewrites them, so
+any edit you make to one is lost at the next upgrade.
 
-A system administrator can edit
-those prototypes but this is not recommended as the modified versions
-will be lost on each upgrade. Instead, a category `LOCAL_PROTOTYPES`
-(or other such name of your choice) should be created within a course
-and copies of any prototype
-questions that need editing should be stored there, with the question-type
-name modified accordingly. New prototype question types can also be created
-in that category. Editing of prototypes is discussed in the section
-[User defined question types](#user-defined-question-types).
+That is why a built-in cannot be edited directly. To change one, make a prototype of your own
+that **inherits** from it: set only the fields you want different, and everything else goes on
+following the built-in, including the improvements each release brings. The prototype manager
+offers this as *Split*, which creates your editable copy under the stock one and moves the
+questions onto it. Creating prototypes is covered in
+[Creating your own question types](#creating-your-own-question-types).
+
 
 Built-in question types include the following:
 
@@ -579,15 +621,15 @@ Built-in question types include the following:
     to issue all warnings and reject the code if there are any warnings. If you
     want different compile-and-run behaviour, you can either:
  
-    * Customise the question and in the Advanced customisation section set the 
-        Sandbox parameters field to contain custom values for _compileargs_, _linkargs_ and _runargs_
-        as explained in the in-line help in the authoring form, or
+    * In the question, untick *Inherit* beside the *Sandbox parameters* field and set
+        custom values for _compileargs_, _linkargs_ and _runargs_, as explained in the
+        in-line help in the authoring form, or
 
     * Define your own question type as explained in the section
         [Supporting or implementing new languages](#supporting-or-implementing-new-langages).
-      
-    The second option is much more flexible but does require that you can manage your own
-    question prototypes.
+
+    The first changes one question; the second changes every question built on the new type,
+    which is what you want as soon as more than one question needs it.
 
 
  1. **cpp\_function**. This is the C++ version of the previous question type.
@@ -1134,7 +1176,7 @@ checked, each (key, value) pair is added as a separate variable to the Twig cont
 at the top level.
 
 The template parameters feature is very powerful when you are defining your
-own question types, as explained in [User-defined question types](#user-defined-question-types).
+own question types, as explained in [Creating your own question types](#creating-your-own-question-types).
 It allows you to write very general question types whose behaviour is then
 parameterised via the template parameters. This is much better than customising
 individual questions because customised questions no longer inherit templates
@@ -3025,135 +3067,126 @@ are empty strings, the serialisation is
 itself the empty string.
 
 
-## User-defined question types
+## Creating your own question types
 
-NOTE: User-defined question types are very powerful but are not for the faint
-of heart. There are some known pitfalls, so please read the following very
-carefully. You may also wish to watch the short [video introducing user-defined
-question types](https://www.youtube.com/watch?v=W-En_LN6qh4).
+A question type is a prototype, and prototypes are managed in the **prototype manager**, reached
+from *Site administration > Plugins > Question types > CodeRunner prototypes*, or from the
+CodeRunner management page in a course. The library page lists every prototype you can see,
+drawn as a tree: *Site defaults* at the root, the built-ins beneath it, and your own prototypes
+beneath whichever one they were built on. Each row says what the prototype sets, how many
+questions use it and how many child prototypes it has.
 
-As explained earlier, each question type is defined by a prototype question,
-which is just
-another question in the database from which new questions can inherit. When
-customising a question, if you open the *Advanced customisation* panel you'll
-find the option to save your current question as a prototype. You will have
-to enter a name for the new question type you're creating. It is strongly
-recommended that you also change the name of your question to reflect the
-fact that it's a prototype, in order to make it easier to find. The convention
-is to start the question name with
-the string PROTOTYPE\_, followed by the type name. For example,
-PROTOTYPE\_python3\_OOP. Having a
-separate PROTOTYPES category for prototype questions is also strongly recommended.
-Obviously the
-question type name you use should be unique, at least within the context of the course
-in which the prototype question is being used.
+There are two ways to make one.
 
-The question text of a prototype question is displayed in the 'Question type
-details' panel in the question authoring form.
+**From the manager**, press *New prototype*. You give it a name, a scope and a parent, and then
+set only the fields that differ from the parent — everything else inherits, exactly as for a
+question. A *one-line summary* appears beside the name in the question author's menu, and the
+*Documentation* field is what authors read in the *Question type details* panel when they choose
+your type, so it is worth writing properly: it is the manual for your question type.
 
-CodeRunner searches **by name** for prototype questions, as follows:
+**From a question you have already got working**, which is usually easier. Set the question up,
+overriding whatever it needs, then press *Make prototype from this question...*, give the new
+type a name, and save. The new prototype is created in that course as a child of the prototype
+the question was built on, holding exactly what the question overrides, so a question built on it
+starts out behaving like this one. You can also tick *Point this question at the new prototype*,
+which moves those settings up a layer: the question inherits them instead of overriding them, and
+follows any later change you make to the type. Either way the question behaves as it did a moment
+before.
 
-   * On versions prior to Moodle 5.0 the search includes parent
-    contexts, typically visible only to an administrator, such as the system
-    context in which all the built-in prototypes reside.
+### Scope: who can use a type
 
-   * In Moodle versions 5.0 and later,
-    all question banks in the current course are searched, together with the system shared
-    question banks in the Front Page Course (usually directly visible only to administrators).
-    It is strongly recommended that
-    a special question bank be created in each course solely for CodeRunner question prototypes.
+A prototype belongs either to a **course** or to the **site**.
 
-If a teacher in one course creates a new question type, it will immediately
-appear in the question type list for all authors editing questions within
-that course but it will not be visible to authors in other courses. If you wish
-to make a new question type available to another course then in Moodle 5.0 of later you will need to
-create a question bank that can be shared with that other course. In earlier versions of Moodle
-you will need to ask a system administrator to create an intermediate level context in
-the course hierarchy that is a parent of both courses.
+ * A course prototype is offered to question authors in that course, and to any course whose
+   authors you let borrow from it — the question form's *From ... use ...* menus are how an
+   author reaches another course's library.
+ * A site prototype is offered everywhere. Creating one needs site administrator rights, which is
+   deliberate: a site-wide question type is a commitment to every course on the site.
 
-When you create a question of a particular type, including user-defined
-types, all the so-called "customisable" fields are inherited from the
-prototype. This means changes to the prototype will affect all the "children"
-questions. **However, as soon as you customise a child question you copy all the
-prototype fields and lose that inheritance.**
+Names are unique within a course taken together with the site library, so a course can have its
+own `python3_oop` even where another course has one too, and no course can shadow a site-wide
+name with a different meaning.
 
-To reduce the UI confusion, customisable fields are subdivided into the
-basic ones (per-test-template, grader, result-table column selectors etc) and
-"advanced"
-ones. The latter include the language, sandbox, timeout, memory limit and
-the "make this question a prototype" feature.
+### Versions, drafts and publishing
 
-The following section on supporting or implementing new languages shows in
-detail the process for creating a new question type.
+Every save of a prototype creates a new version, and questions resolve against the *current*
+version. The editor also offers *Save as draft*, which stores your work without changing what
+questions see, and *Publish the draft* when you are ready. That matters as soon as a type is
+widely used: you can work on a prototype that two hundred questions depend on without any of them
+changing under their authors until you publish.
 
-**WARNING #1:** if you define your own question type you'd better make sure
-when you export your question bank
-that you include the prototype, or all of its children will die on being imported
-anywhere else!
-Similarly, if you delete a prototype question that's actually
-in use, all the children will break, giving "missing prototype" errors. To recover
-from such screw-ups you will need to create a new prototype
-of the right name (preferably by importing the original correct prototype).
-To repeat:
-user-defined question types are not for the faint of heart. Caveat emptor.
+The version history is kept, with the commit message you gave, and an earlier version can be
+opened and republished. A long history can be trimmed from the management page.
 
-**WARNING #2:** although you can define test cases in a question prototype,
-e.g. for validation purposes, they are not inherited by the "children" of
-the prototype.
+### Before you change a type: see what depends on it
+
+Each row in the library links to *What depends on this prototype*, which lists the questions by
+course and the child prototypes beneath it, with the caution that changing the prototype changes
+all of them. Deletion is guarded by the same counts: a prototype with questions or children
+cannot be deleted until they are moved, and *Site defaults* cannot be deleted at all.
+
+### Editing a built-in
+
+Built-in prototypes are rewritten by every CodeRunner upgrade, so an edit to one is lost. Where
+you want a built-in to behave differently, make a child of it and change that: the fields you do
+not touch go on following the built-in. The manager offers *Split*, which does this in one step
+— it keeps CodeRunner's own copy of the type under a *(stock)* name, creates an editable
+prototype in its place and moves the questions onto it, so nothing that was working stops
+working.
+
+### Sharing a question type with another site
+
+A question export carries the chain the question needs: the prototypes it is built on travel in
+the same file, and the importing site adopts the ones it already has and creates the ones it has
+not. So sending somebody a question no longer means remembering to send its prototype as well.
+
+The manager can also export and import a library of prototypes on its own, selected by checkbox,
+which is the way to hand a colleague a set of question types rather than a question that happens
+to use them. An import says what it will do before it does it: which prototypes already exist
+here, which will be created, and anything it refuses, such as a name already taken by an
+unrelated type.
 
 ### Prototype template parameters
 
-It is generally best to avoid customising individual questions of some type, 
-because if your requirements change you will likely find yourself having
-to change all of your customised questions. To reduce the need to customise,
-and also to reduce proliferation of user-defined question types, you can
-use the `template parameters` field of your prototype question to give
-parameterised behaviour. 
+It is generally best to avoid overriding fields in individual questions, because if your
+requirements change you will find yourself editing every question you overrode. To reduce the
+need for that, and also to reduce the proliferation of question types, use the
+`template parameters` field of your prototype to give parameterised behaviour.
 
-As an example, consider the "for-to-while" question type that is developed
-in [this video](https://www.youtube.com/watch?v=W-En_LN6qh4&t=5s). The
-question type parses the student's code before running it and if any
-*for* statements are encountered, the submission is rejected. But
-that's a very specific question type - might you not also want to write
-"while-to-for" questions that disallowed *while* statements? Or ones
-that prevent the use of *import* statements in order to force students to write
-their own implementations of functions available in other modules?
+As an example, consider a "for-to-while" question type: it parses the student's code before
+running it and rejects any submission containing a *for* statement. That is a very specific
+question type — might you not also want "while-to-for" questions that disallow *while*
+statements, or ones that prevent *import* statements in order to force students to write their
+own implementations?
 
-A solution to that sort of dilemma is to write a question type that
-has as a template parameter called something like `banned_constructs`
-The template for this question type could parse the student's code
-and print an error message if any of the listed constructs is found
-in the parse tree.
-
-For example, the template parameter field of an instance of the 
-question (*not* the template parameter field of the prototype) might
-be 
+The solution is a question type with a template parameter called something like
+`banned_constructs`. The template parses the student's code and prints an error message if any
+of the listed constructs is found in the parse tree. An individual question then sets
 
         {
             "banned_constructs":["for", "while"]
         }
 
-to ban explicit looping constructs, e.g. to encourage a recursive
-solution.
+in its own template parameters, to ban explicit looping constructs and encourage a recursive
+solution. The question's parameters are **merged** with the prototype's rather than replacing
+them, so a question sets the one parameter it cares about and inherits the rest.
 
-This approach works because when a question is being prepared for display
-and execution the following steps take place:
+When a question is prepared for display and execution:
 
-   1. Locate the prototype for the question.
-   1. Merge the template parameter fields of the question and its prototype.
-   1. If *TwigAll* is set, apply Twig to all fields except the template,
-      using the merged template parameters as the environment for Twig.
-   1. When the student submits their answer, use the merged template
-      parameters plus the student answer to construct the program to
-      be run.
-   1. Execute the program
+   1. Resolve the question's chain: its prototype, that prototype's parent, and so on.
+   1. Merge the template parameters of every layer, the question's own last.
+   1. If *TwigAll* is set, apply Twig to all fields except the template, using the merged
+      template parameters as the environment for Twig.
+   1. When the student submits their answer, use the merged template parameters plus the student
+      answer to construct the program to be run.
+   1. Execute the program.
 
-As an extreme example of the use of template parameters, the 
+As an extreme example of the use of template parameters, the
 [python3_scratchpad](https://github.com/trampgeek/ucquestiontypes/tree/main/python3_scratchpad)
-question type used at the University of Canterbury has over 50 prototype template
-parameters to do such things as ban specific constructs, require specific constructs,
-set various style-checker parameters, limit the use of global variables, limit the
-number of output characters, set the execution time limit, etc.
+question type used at the University of Canterbury has over 50 template parameters, to do such
+things as ban specific constructs, require specific constructs, set various style-checker
+parameters, limit the use of global variables, limit the number of output characters and set the
+execution time limit.
 
 ## Supporting or implementing new languages
 
