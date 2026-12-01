@@ -26,6 +26,14 @@ jobs:
   test:
     runs-on: 'ubuntu-latest'
 
+    env:
+      # Behat drives the built-in PHP web server, which is single-process by
+      # default, so a page whose JavaScript fetches while the page itself is
+      # still being served can deadlock against it. Four workers is enough for
+      # a browser's concurrent requests. Measured on the Version6 branch,
+      # where it took MOODLE_503_STABLE from 97 failures to 71.
+      PHP_CLI_SERVER_WORKERS: 4
+
     strategy:
       fail-fast: false
       matrix:
@@ -126,6 +134,15 @@ jobs:
           moodle-plugin-ci add-plugin trampgeek/moodle-qbehaviour_adaptive_adapted_for_coderunner
           moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
           moodle-plugin-ci add-config 'define("QTYPE_CODERUNNER_JOBE_HOST", "localhost:4000");'
+          # Behat allows get_extended_timeout() seconds for M.util.pending_js to
+          # drain, and that is 10 by default -- which is what MOODLE_503_STABLE
+          # ran out of, failing 20 of 118 scenarios with "not ready after 10
+          # seconds" while every older branch passed. The queue has been
+          # measured on the Version6 branch taking 11.4 seconds to attach the
+          # first Ace editor and 18.6 to drain on a cold cache, which a CI
+          # runner is every time, so 10 was always below the real cost. Three
+          # times over gives 30.
+          moodle-plugin-ci add-config '$CFG->behat_increasetimeout = 3;'
         env:
           DB: ${{ matrix.database }}
           MOODLE_BRANCH: ${{ matrix.moodle-branch }}
