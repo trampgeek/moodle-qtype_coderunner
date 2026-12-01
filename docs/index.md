@@ -44,7 +44,7 @@ world and as of April 2026 is installed on around 4000 Moodle sites worldwide
 at least some of its language strings translated into 20 other languages (see
 [here](https://moodle.org/plugins/translations.php?plugin=qtype_coderunner])).
 
-CodeRunner jobs run on a separate server called *Jobe* (for JOBEngine). For instructions on installing a Jobe server, or using existing commercial Jobe servers, see [Setting up a Jobe server](#Setting-up-the-Jobe-sandbox-server).
+CodeRunner jobs run on a separate server called *Jobe* (for JOBEngine). For instructions on installing a Jobe server, or using existing commercial Jobe servers, see [Setting up a Jobe server](#setting-up-the-jobe-sandbox-server).
 
 Out of the box, Jobe supports the following languages: 
 Python3, C, C++, Java, PHP, Pascal, JavaScript (NodeJS) and Octave.
@@ -144,7 +144,7 @@ on that server is
 via an API-key and the default API-key given with CodeRunner imposes
 a limit of 60 runs per hour per Moodle client. If you decide that CodeRunner is
 useful to you, *please* set up your own Jobe sandbox as
-described in [sandbox configuration](#sandbox-configuration) below.
+described in [Setting up the Jobe sandbox server](#setting-up-the-jobe-sandbox-server) below.
 
 Question types are held by the prototype manager rather than in the question bank, so there are
 no special questions to damage by accident, and no way to break a question type by duplicating
@@ -613,7 +613,7 @@ Built-in question types include the following:
         in-line help in the authoring form, or
 
     * Define your own question type as explained in the section
-        [Supporting or implementing new languages](#supporting-or-implementing-new-langages).
+        [Supporting or implementing new languages](#supporting-or-implementing-new-languages).
 
     The first changes one question; the second changes every question built on the new type,
     which is what you want as soon as more than one question needs it.
