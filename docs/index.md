@@ -743,10 +743,10 @@ has a template, either imported from the question type or explicitly customised,
 which defines how the executable program is constructed from the student's
 answer, the test code and other custom code within the template itself.
 
-The template for a question is by default defined by the CodeRunner question
-type, which itself is defined by a special "prototype" question, to be explained later.
-You can inspect the template of any question by clicking the customise box in
-the question authoring form.
+The template for a question is by default inherited from the question's prototype, which is
+where the question type is defined. The authoring form shows it like any other setting: the
+inherited template is there to read, and untick *Inherit* beside it to give this question a
+template of its own.
 
 A question's template can be either a *per-test template* or a *combinator
 template*. The first one is the simpler; it is applied once for every test
@@ -838,8 +838,8 @@ code and the test code into the template might then be the following program
         return 0;
     }
 
-When authoring a question you can inspect the template for your chosen
-question type by temporarily checking the 'Customise' checkbox. Additionally,
+When authoring a question you can read the template for your chosen question type in the
+*Template* field, whether or not you intend to change it. Additionally,
 if you check the *Template debugging* checkbox you will get to see
 in the output web page each of the
 complete programs that gets run during a question submission.
@@ -948,11 +948,11 @@ to a run error, such as a segmentation fault or a CPU time limit exceeded. In
 such cases, CodeRunner reruns the tests, using the combinator template in
 a per-test mode, as described above.
 
-### Customising templates
+### Overriding the template in one question
 
-As mentioned above, if a question author clicks the *customise* checkbox,
-the question template is made visible and can be edited by the question author
-to modify the behaviour for that question.
+As mentioned above, a question inherits its template from its prototype, and unticking *Inherit*
+beside the *Template* field lets the author edit it for that question alone. The rest of the
+question's settings go on inheriting as before.
 
 As a simple example, consider the following question:
 
@@ -1163,13 +1163,13 @@ at the top level.
 The template parameters feature is very powerful when you are defining your
 own question types, as explained in [Creating your own question types](#creating-your-own-question-types).
 It allows you to write very general question types whose behaviour is then
-parameterised via the template parameters. This is much better than customising
-individual questions because customised questions no longer inherit templates
-from the base question type, so any changes to that base question type must
-then be replicated in all customised questions of that type.
+parameterised via the template parameters. This is much better than overriding the template in
+individual questions: a question that overrides its template stops following the question type
+for that field, so a later improvement to the type has to be copied into every question that
+overrode it.
 
 For example, suppose we wanted a more advanced version of the *python3\_pylint*
-question type that allows customisation of the pylint options via template parameters.
+question type that allows the pylint options to be set through template parameters.
 We might also wish to insert a module docstring for "write a function"
 questions. Lastly we might want the ability to configure the error message if
 pylint errors are found.
@@ -1944,8 +1944,8 @@ it can handle. The usual exact-match
 grader cannot handle these situations.
 
 For such cases the *TemplateGrader* option
-can be selected in the *Grading* field of the question authoring form, after
-clicking the *Customise* checkbox. The template
+can be selected in the *Grading* field of the question authoring form, after unticking
+*Inherit* beside it. The template
 code then has a somewhat different role: the output from running the expanded
 template program is required to be a JSON string that defines the mark allocated
 to the student's answer and
@@ -3189,39 +3189,34 @@ course is a Python3 question type parses the student's C program and performs
 lots of checks on things like function length and use of various C constructs
 before compiling and running the submitted code.
 
-The template code below shows a simple example in which a Python question
-prototype is used to define a new question type *c\_via\_python* that mimics
-the built-in *c\_program* question type but provides more flexibility. To create
-the new question type using this template:
+The template code below shows a simple example in which a Python prototype is used to define a
+new question type *c\_via\_python* that mimics the built-in *c\_program* question type but
+provides more flexibility. To create the new question type using this template, open the
+prototype manager and press *New prototype*, then:
 
- 1. Create a new CodeRunner question.
- 1. Choose the question type *python3*
- 1. Click *Customise*
- 1. Replace the contents of the *Template* text area with the template code below.
- 1. Uncheck the *Is combinator* checkbox
- 1. Enter DEMO\_PROTOTYPE\_C\_using\_python as the question name
- 1. Enter whatever text you wish to use to describe the question type in the
-    Question text area. This text will be displayed to any authors using this
-    new question type if they open the *Question type details* section of the
-    question authoring form.
- 1. Open Advanced Customisation
- 1. Set *Is prototype?* to *Yes (user defined)*
- 1. Set *Question type* to *c\_via\_python*.
- 1. Set *Ace language* to *c*, so that the students' code will be edited as C
-    even though the prototype is in Python.
- 1. Save the question.
+ 1. Enter *c\_via\_python* as the name.
+ 1. Choose the scope: this course, or the site if you are an administrator and want the type
+    available everywhere.
+ 1. Choose *python3* as the parent, so that everything you do not set — the sandbox, the
+    language, the limits — is inherited from it.
+ 1. Replace the *Template* with the template code below.
+ 1. Untick *Is combinator*.
+ 1. Set *Ace language* to *c*, so that students' code is edited as C even though the template
+    is Python.
+ 1. Write a one-line summary, which authors see beside the name in the question type menu, and
+    whatever documentation you want them to read in the *Question type details* panel.
+ 1. Save.
 
 You should now find the new question type *c\_via\_python* appearing in the
-*Question type* dropdown of the author edit form for a new CodeRunner
+*Question type* menu of the author edit form for a new CodeRunner
 question. This new question type should behave like the built-in c\_program
 question type but is more flexible; for example, it can easily be extended to perform
 checks on the submitted C code prior to compilation.
 
-The full
-question prototype for the *c\_via\_python* question type
+The full definition of the *c\_via\_python* question type
 is included in the [samples](https://github.com/trampgeek/moodle-qtype_coderunner/tree/master/samples)
 folder of the CodeRunner
-distribution.
+distribution, and can be brought in with the manager's import.
 
     """ The template for a question type that compiles and runs a student-submitted
         C program.
