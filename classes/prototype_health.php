@@ -72,6 +72,9 @@ class prototype_health {
     /** @var int|null Cached context id of the front page's default question bank. */
     private static $frontpagebankcontextid = null;
 
+    /** @var bool|null Cached answer to {@see has_prototype_columns()}. */
+    private static $hasprototypecolumns = null;
+
     /**
      * Analyse the prototypes visible from one course.
      *
@@ -433,8 +436,6 @@ class prototype_health {
         }
         [$contextcondition, $params] = $DB->get_in_or_equal($contextids, SQL_PARAMS_NAMED, 'ctx');
 
-        $params['empty'] = '';
-
         $versioncondition = '';
         if ($versions == self::LATEST_VERSIONS) {
             $params['hidden'] = question_version_status::QUESTION_STATUS_HIDDEN;
@@ -449,18 +450,39 @@ class prototype_health {
                AND qv.status <> :hidden2";
         }
 
+        // **Those two columns exist only where CodeRunner 6 has been
+        // installed**, and this file also runs on the 5.x line, where the
+        // options table has neither. Selecting them there is not a fallback
+        // that produces a worse answer, it is a database error -- which is
+        // how it was found, on a Moodle 4.5 site running CodeRunner 5.10.10.
+        // Both are read only in manager mode ({@see analyse()}), so standing
+        // in null and 0 for them loses nothing: legacy mode judges by name.
+        //
+        // The test is for the column rather than for the mode, because the two
+        // are not the same question. A site that has CodeRunner 6 installed
+        // but whose install task has not run yet is in legacy mode with the
+        // columns present, and there the real values are the right ones to
+        // read if the mode changes under a later call.
+        //
         // The overrides document is tested for emptiness in SQL rather than
         // loaded: it is a longtext per question version, all that is wanted of
         // it is whether the question has one, and a large bank has hundreds of
         // thousands of rows. Empty counts as absent because Moodle's backup
         // writes a null column as an empty element, so a restored question can
         // carry '' where it means null.
+        if (self::has_prototype_columns()) {
+            $resolution = "qco.prototypeid,
+                   CASE WHEN qco.overrides IS NULL OR " . $DB->sql_compare_text('qco.overrides') . " = :empty
+                        THEN 1 ELSE 0 END AS unconverted,";
+            $params['empty'] = '';
+        } else {
+            $resolution = 'NULL AS prototypeid, 0 AS unconverted,';
+        }
+
         return $DB->get_records_sql("
             SELECT q.id,
                    qco.coderunnertype,
-                   qco.prototypeid,
-                   CASE WHEN qco.overrides IS NULL OR " . $DB->sql_compare_text('qco.overrides') . " = :empty
-                        THEN 1 ELSE 0 END AS unconverted,
+                   $resolution
                    qco.uiplugin,
                    qco.templateparams,
                    qco.templateparamslang,
@@ -479,6 +501,29 @@ class prototype_health {
                AND qc.contextid $contextcondition
                $versioncondition
           ORDER BY qco.coderunnertype, q.name, qv.version", $params);
+    }
+
+    /**
+     * Whether the question options table carries CodeRunner 6's resolution
+     * columns, `prototypeid` and `overrides`.
+     *
+     * Asked of the database rather than of the code, because the question is
+     * what this site's table has: the same file runs on the 5.x line, where
+     * the columns were never added, and selecting a column that is not there
+     * is an error rather than an empty answer.
+     *
+     * @return bool true if the columns are present.
+     */
+    private static function has_prototype_columns(): bool {
+        global $DB;
+
+        if (self::$hasprototypecolumns === null) {
+            self::$hasprototypecolumns = $DB->get_manager()->field_exists(
+                new \xmldb_table('question_coderunner_options'),
+                new \xmldb_field('prototypeid')
+            );
+        }
+        return self::$hasprototypecolumns;
     }
 
     /**
