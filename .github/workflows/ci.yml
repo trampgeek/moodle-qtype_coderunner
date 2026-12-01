@@ -54,7 +54,14 @@ jobs:
             database: 'mariadb'
     services:
       postgres:
-        image: postgres:14
+        # Moodle's own floor rises with the branch: 5.0 requires postgres 14,
+        # 5.1 requires 15, 5.2 requires 16 and 5.3 requires 17, so the image
+        # has to keep pace with the newest branch tested on pgsql or the
+        # install refuses the environment check -- which is how the 5.3 row
+        # failed when it was added, against postgres 14. A database floor is
+        # only a floor, so the older branches on this matrix are content with
+        # a newer server than they were released against.
+        image: postgres:17
         env:
           POSTGRES_USER: 'postgres'
           POSTGRES_HOST_AUTH_METHOD: 'trust'
