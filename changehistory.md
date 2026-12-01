@@ -8,6 +8,11 @@
    before an upgrade to CodeRunner 6: duplicated and shadowed names, clashing template
    parameters and stranded global extra. It is the same file that runs under CodeRunner 6, so
    a site can see what the upgrade will and will not be able to convert before it upgrades.
+ * Bug fix: the health check read question_coderunner_options.prototypeid and .overrides
+   unconditionally, and those columns exist only where CodeRunner 6 has been installed, so
+   on this line the report died with a database read error. The two are read only when the
+   report is judging by prototype id, which a 5.x site never does, so they are now selected
+   only where the columns are there.
  * Bug fix: prototype_contexts() threw a coding exception on a site with no system-level
    question bank. That is not an error -- such a site simply has no site-wide prototype
    questions -- and it only ever held while the installer created that bank as a side effect
