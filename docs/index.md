@@ -204,16 +204,18 @@ incorrect answers.
 If you want a few more CodeRunner questions to play with, try importing the
 files
 `<MoodleHome>/question/type/coderunner/samples/simpledemoquestions.xml` and/or
-`<MoodleHome>/question/type/coderunner/samples/python3demoquestions.xml`.
+`<MoodleHome>/question/type/coderunner/samples/python3demoquizquestions.xml`.
 These contains
 most of the questions from the two tutorial quizzes on the
 [demo site](http://www.coderunner.org.nz).
-If you wish to run the questions in the file `python3demoquestions.xml`,
-you will also need to import
-the file `<MoodleHome>/question/type/coderunner/samples/uoc_prototypes.xml`
-or you will receive a "Missing prototype" error.
+The questions in `python3demoquizquestions.xml` are built on the University of Canterbury
+question types, so import
+`<MoodleHome>/question/type/coderunner/samples/uocprototypes.xml` **first**: that file predates
+CodeRunner 6 and so does not carry its own question types, and an import whose types are missing
+is refused rather than allowed to create broken questions. Files exported by CodeRunner 6 carry
+the prototypes they need, so this applies only to older exports like these.
 
-Also included in the *samples* folder is a prototype question,
+Also included in the *samples* folder is a prototype definition,
 `prototype\_c\_via\_python.xml`
  that defines a new question type, equivalent to the built-in *c\_program*
 type, by scripting in Python the process of compiling and running the student
@@ -693,7 +695,7 @@ be customised or extended in various ways.
 The following question types, used by the University
 of Canterbury (UOC) are not part of the basic supported question type set.
 They can be imported, if desired, from the file
-`uoc_prototypes.xml`, located in the
+`uocprototypes.xml`, located in the
 [samples folder](https://github.com/trampgeek/moodle-qtype_coderunner/tree/master/samples) in CodeRunner
 repo. 
 However, they were written many years ago and
@@ -739,7 +741,7 @@ Matlab's more closely, but, as above: caveat emptor.
 ## Templates
 
 Templates are the key to understanding how a submission is tested. Every question
-has a template, either imported from the question type or explicitly customised,
+has a template, inherited from its question type or set on the question itself,
 which defines how the executable program is constructed from the student's
 answer, the test code and other custom code within the template itself.
 
@@ -1516,7 +1518,8 @@ e.g. "Python3".
  * `QUESTION.iscombinatortemplate` True if this is a combinator question.
  * `QUESTION.penaltyregime` The penalty regime for this question.
  * `QUESTION.globalextra` Extra data for use by template authors, global to all tests.
- * `QUESTION.prototypeextra` Extra data for use by prototypes or customised code.
+ * `QUESTION.prototypeextra` Extra data for use by prototypes or by a question that
+   overrides the template.
  * `QUESTION.useace` '1'/'0' if the ace editor is/is not in use.
  * `QUESTION.acelang` The language for the Ace editor to use for syntax colouring etc.
  * `QUESTION.allowmultiplestdins` True if the author has requested all tests
@@ -2982,9 +2985,8 @@ these.
 
   1. `disable_scratchpad`. Disable the scratchpad, resulting in what looks to
        the student like the Ace UI. This allows question authors to turn off
-       the scratchpad without having to customise the question (which then
-       becomes disassociated from the original question) or changing the
-       question type altogether.
+       the scratchpad without overriding any of the question's settings, or
+       changing the question type altogether.
 
   1. `invert_prefix`. Inverts meaning of prefix\_ans serialisation: '1' means
        un-ticked -- and vice versa. This can be used to swap the default state.
@@ -3271,8 +3273,7 @@ be defined and set to be the current working directory.
 
 By extending the above approach it is possible to write questions that can be
 answered in multiple languages. Multi-language questions are enabled by setting
-the Ace-language field within the Advanced Customisation section of a
-question to a comma-separated
+a question's *Ace language* field to a comma-separated
 list of languages. Students are then presented with a drop-down menu which they
 use to select
 the language in which their answer is written. If exactly one of the languages
@@ -3306,12 +3307,11 @@ of the following form (assuming the sandbox language is Python3):
 
 
 For a fully working version of such a question type, see the implementation
-of the built-in multilanguage question type, `BUILT_IN_PROTOTYPE_multilanguage`.
-If you're a system administrator, you'll find the question prototype in the
-System/CR_PROTOTYPES category. If not, create a new question of
-type *multilanguage*, customise it, and examine its template. You can also
-inspect the entire question prototype in XML form within the repository
-file `db/builtin_PROTOTYPES.xml`. Note that the prototype is
+of the built-in *multilanguage* question type. Open it in the prototype manager, where its
+template can be read whether or not you may edit it, or create a question of that type and read
+the inherited *Template* field in the authoring form. You can also
+inspect the whole definition in XML form within the repository
+file `db/builtin_PROTOTYPES.xml`. Note that the type is
 a non-combinator question, i.e. it does a separate run for each test case, which
 isn't efficient for sluggish languages like Java.
 
@@ -3709,13 +3709,14 @@ def create_question_instance(question):
 
     # Set up the environment
     question.student = get_current_moodle_user_info()
-    question.prototype = locate_prototype_question(question.prototype_name)
+    question.chain = resolve_prototype_chain(question.prototype_id)
     question.random_seed = make_new_random_seed()
 
-    # Process the question and prototype template parameters
-    question.template_params = process_template_params(question)
-    prototype_params = process_template_params(question.prototype)
-    question.template_params = merge_json(prototype_params, question.template_params)
+    # Process the template parameters of every layer, the question's own last
+    question.template_params = {}
+    for layer in question.chain + [question]:
+        question.template_params = merge_json(
+            question.template_params, process_template_params(layer))
 
     if question.twigall:
         # Twig expand question text, sample answer, answer preload, penalty_regime,
