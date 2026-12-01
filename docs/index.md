@@ -103,11 +103,13 @@ existence of a working Moodle system, version 4.3 or later.
 
 ### Installing CodeRunner
 
-CodeRunner requires two separate plug-ins, one for the question type and one
-for the specialised adaptive behaviour. The plug-ins are in two
-different github repositories: `github.com/trampgeek/moodle-qbehaviour_adaptive_adapted_for_coderunner`
-and `github.com/trampgeek/moodle-qtype_coderunner`. Install the two plugins
-using one of the following two methods.
+CodeRunner requires three separate plug-ins: the question type itself, the prototype manager
+that holds its question types, and the specialised adaptive behaviour. They are in three
+different github repositories: `github.com/trampgeek/moodle-qtype_coderunner`,
+`github.com/trampgeek/moodle-local_coderunner_manager` and
+`github.com/trampgeek/moodle-qbehaviour_adaptive_adapted_for_coderunner`. The question type
+declares the other two as dependencies, so Moodle will not install it without them. Install the
+plugins using one of the following two methods.
 
 EITHER:
 
@@ -144,16 +146,11 @@ a limit of 60 runs per hour per Moodle client. If you decide that CodeRunner is
 useful to you, *please* set up your own Jobe sandbox as
 described in [sandbox configuration](#sandbox-configuration) below.
 
-WARNING: at least a couple of users have broken CodeRunner by duplicating
-the prototype questions in the CR\_PROTOTYPES category of the System question bank.
-`Do not` touch
-those special questions until you have read this entire manual and
-are familiar with the inner workings of CodeRunner. Even then, you should
-proceed with caution. These prototypes are not
-for normal use - they are akin to base classes in a prototypal inheritance
-system like JavaScript's. If you duplicate a prototype question the question
-type will become unusable, as CodeRunner doesn't know which version of the
-prototype to use.
+Question types are held by the prototype manager rather than in the question bank, so there are
+no special questions to damage by accident, and no way to break a question type by duplicating
+it. They are still akin to base classes in a prototypal inheritance system like JavaScript's,
+and changing one changes every question built on it, so the manager says what depends on a
+prototype before you edit or delete it.
 
 ### Upgrading from earlier versions of CodeRunner
 
@@ -164,21 +161,9 @@ interface as an administrator. When Moodle detects the
 changed version number it will run upgrade code that updates all questions to
 the latest format.
 
-However, if you have written your own question types
-you should be aware that all existing questions in the system
-`CR_PROTOTYPES` category with names containing the
-string `PROTOTYPE_` are deleted by the installer/upgrader.
-The installer then re-loads them from the file
-
-    db/questions-CR_PROTOTYPES.xml
-
-Hence if you have developed your own question prototypes and placed them in
-the system `CR_PROTOTYPES` category (not recommended) you must export them
-in Moodle XML format before upgrading. You can then re-import them after the
-upgrade is complete using the usual question-bank import function in the
-web interface. However, it is strongly recommended that you do not put your
-own question prototypes in the `CR_PROTOTYPES` category but create a new
-category for your own use.
+Each upgrade reinstalls the built-in question types, which it owns, and leaves every prototype
+of your own alone. Your own types are yours: nothing in an upgrade edits, deletes or renames
+them, and no export-before-upgrading dance is needed.
 
 ### Preliminary testing of the CodeRunner question type
 
@@ -356,10 +341,10 @@ So, you need to do the following before the Uninstall link is displayed:
 
  3. Remove all the user-defined CodeRunner questions.
 
- 4. Delete all the CodeRunner prototypes (which define the set of available
-    question types) from the System > Top for System > CR_PROTOTYPES category (Moodle 4)
-    or the site System shared question bank > CR_PROTOTYPES category (Moodle 5).
-    This requires Moodle administrator level privileges.
+ 4. Uninstall the prototype manager (*local_coderunner_manager*), which holds the question
+    types and whose tables go with it. This requires Moodle administrator level privileges.
+    Uninstall it after the question type rather than before: the question type declares it as a
+    dependency.
 
 You should then find the Uninstall link showing for CodeRunner in the Manage plugins page.
 If not, you must still have some CodeRunner questions hidden away somewhere. If you
@@ -3518,9 +3503,28 @@ The scripts are:
     tests the sample answers on all questions in that category, reporting
     all successes and failures.
 
- 1. *prototype usage*
-    This displays a report of
-    question prototype usage within a selected context, usually a question bank.
+ 1. *CodeRunner prototypes*
+    The prototype manager: the library of question types, where they are created, edited and
+    versioned, and where each one's page says what depends on it. See
+    [Creating your own question types](#creating-your-own-question-types).
+
+ 1. *Prototype health check*
+    For a chosen course, or for every course you can manage, this lists the questions whose
+    prototype is missing or ambiguous, together with the prototype questions left over from
+    CodeRunner 5 that still need attention — duplicated and shadowed names, clashing template
+    parameters, and global *extra* data that no longer has anywhere to go. On a site that has
+    not yet upgraded to CodeRunner 6 it is a preview: it says what the migration will and will
+    not be able to convert. Run it before upgrading, and again afterwards.
+
+ 1. *Clean up CodeRunner 5 prototype questions*
+    Available to administrators on a site upgraded from CodeRunner 5. The upgrade converts each
+    old prototype question into a prototype in the manager and leaves the question itself in
+    place, doing nothing; this deletes those leftovers once you are satisfied the conversion is
+    right. It reports what it will delete before deleting anything.
+
+ 1. *Trim prototype version history*
+    Each save of a prototype keeps a version. This discards all but the most recent few, for a
+    course or for the whole site.
 
  1. *Runs-cache purger*
     To avoid rerunning the same job multiple times, CodeRunner maintains a cache of
