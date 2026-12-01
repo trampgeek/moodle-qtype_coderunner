@@ -30,6 +30,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 5.3 runs on pgsql because it is the first branch to require MariaDB
+          # 11.4, and the mariadb service below is pinned to the 10.11 that the
+          # older branches declare as their floor, so that the oldest supported
+          # MariaDB keeps being tested.
+          - php: '8.4'
+            moodle-branch: 'MOODLE_503_STABLE'
+            database: 'pgsql'
           - php: '8.4'
             moodle-branch: 'MOODLE_502_STABLE'
             database: 'mariadb'
