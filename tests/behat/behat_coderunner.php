@@ -28,6 +28,50 @@ use Moodle\BehatExtension\Exception\SkippedException;
 
 class behat_coderunner extends behat_base {
     /**
+     * Confirm a question-bank deletion, however this Moodle asks.
+     *
+     * Moodle 5.3 confirms in a modal; earlier versions go to a page of their
+     * own with a Delete button on it. The plugin supports both, so the step
+     * has to look rather than assume -- and on 5.3 a bare "I press Delete"
+     * finds the *page's* bulk-delete button, still there behind the modal and
+     * disabled, and the click is refused as intercepted.
+     *
+     * @Then /^I confirm the question bank deletion$/
+     */
+    public function i_confirm_the_question_bank_deletion() {
+        $modalbutton = '[data-region="modal-container"] button[data-action="delete"]';
+        try {
+            $this->ensure_element_exists($modalbutton, 'css_element');
+            $this->execute('behat_general::i_click_on', [$modalbutton, 'css_element']);
+        } catch (ExpectationException $e) {
+            // No modal, so this is the older confirmation page.
+            $this->execute('behat_general::i_click_on', ['Delete', 'button']);
+        }
+    }
+
+    /**
+     * Delete whatever is ticked in the question bank, however this Moodle
+     * offers that.
+     *
+     * Before Moodle 5.3 the bulk actions are behind a dropdown that has to be
+     * opened first; from 5.3 the sticky footer carries the Delete button
+     * itself and there is no dropdown to open. Both end at the same
+     * confirmation, which {@see i_confirm_the_question_bank_deletion()}
+     * settles.
+     *
+     * @Then /^I delete the selected questions in the question bank$/
+     */
+    public function i_delete_the_selected_questions_in_the_question_bank() {
+        if ($this->getSession()->getPage()->find('css', 'button#bulkactionsui-selector')) {
+            $this->execute('behat_general::i_click_on', ['button#bulkactionsui-selector', 'css_element']);
+            $this->execute('behat_general::i_click_on', ["input.dropdown-item[name='deleteselected']", 'css_element']);
+        } else {
+            $this->execute('behat_general::i_click_on', ["button[name='deleteselected']", 'css_element']);
+        }
+        $this->i_confirm_the_question_bank_deletion();
+    }
+
+    /**
      * Loads the default coderunner settings file for testing.
      * It seems silly that I have to do that. Why is there not
      * a global behat configuration option apply to all features?

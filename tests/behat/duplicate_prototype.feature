@@ -46,9 +46,7 @@ Feature: duplicate_prototypes
     And I press "Cancel"
     And I choose "History" action for "DEMO_PROTOTYPE_C_using_python" in the question bank
     And I click on "table#categoryquestions tr.r1 td.checkbox input" "css_element"
-    And I click on "button#bulkactionsui-selector" "css_element"
-    And I click on "input.dropdown-item[name='deleteselected']" "css_element"
-    And I press "Delete"
+    And I delete the selected questions in the question bank
 
   Scenario: As a teacher, if I edit a question with a duplicate prototype I should see a duplicate prototype error
     When I am on the "DEMO_duplicate_prototype" "core_question > edit" page logged in as teacher1
@@ -69,7 +67,7 @@ Feature: duplicate_prototypes
 
   Scenario: As a teacher, I should be able to fix the duplicate prototype by renaming it
     When I choose "Delete" action for "DEMO_PROTOTYPE_C_using_python" in the question bank
-    And I press "Delete"
+    And I confirm the question bank deletion
     And I am on the "DEMO_duplicate_prototype" "core_question > edit" page logged in as teacher1
     Then I should not see "This question was defined to be of type 'c_via_python' but the prototype is non-unique in the following questions:"
 

@@ -52,8 +52,10 @@ Feature: edit_question_precheck
 
   Scenario: As a teacher, I should be warned if the template params have invalid JSON
     When I am on the "Dummy question" "core_question > edit" page logged in as teacher1
-    And I set the following fields to these values:
-      | id_templateparams      | {"half":}  |
+    And I set the ace field "templateparams" to:
+      """
+      {"half":}
+      """
     And I press "id_submitbutton"
     Then I should see "Template parameters must evaluate to blank or a valid JSON record"
 

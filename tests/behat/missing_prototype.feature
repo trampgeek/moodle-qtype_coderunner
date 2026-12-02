@@ -55,7 +55,7 @@ Feature: missing_prototype
 
     # Now delete the prototype, leaving the question orphaned
     And I choose "Delete" action for "PROTOTYPE_test_prototype" in the question bank
-    And I press "Delete"
+    And I confirm the question bank deletion
 
   Scenario: As a teacher, if I preview a question with a missing prototype I should see a missing prototype error
     And I am on the "Prototype tester" "core_question > preview" page
