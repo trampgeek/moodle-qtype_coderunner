@@ -191,12 +191,15 @@ class behat_coderunner extends behat_base {
     public function i_set_ace_field($elname, $value) {
         $xpath = "//textarea[@name='$elname' or (contains(@name, '$elname') " .
              "and contains(@class, 'edit_code'))]/following-sibling::div[1]/div";
-        $driver = $this->getSession()->getDriver();
-        // Does the div managed by Ace exist?
-        if (!$driver->find($xpath)) {
-            $error = "Ace editor not found!";
-            throw new ExpectationException($error, $this->getSession());
-        }
+        // **Waited for, not merely looked for.** Ace attaches when its module
+        // has loaded, and how long that takes relative to the step varies by
+        // Moodle version: on 5.3 it is always up before Behat acts, because
+        // the pending-JS queue Behat waits on is longer there, while on 4.3 to
+        // 5.2 it is often still pending. A single look therefore passed on one
+        // set of branches and failed on the other with "Ace editor not found",
+        // whichever way round the step was written. Waiting is right on both:
+        // the editor is coming either way.
+        $this->ensure_element_exists($xpath, 'xpath_element');
         // We inject JS into the browser to set the Ace editor contents...
         // (Gross) JS to take the x-path for the div managed by Ace,
         // open editor for that div, and set the editors value.
