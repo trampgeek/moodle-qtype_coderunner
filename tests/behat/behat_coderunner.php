@@ -191,15 +191,25 @@ class behat_coderunner extends behat_base {
     public function i_set_ace_field($elname, $value) {
         $xpath = "//textarea[@name='$elname' or (contains(@name, '$elname') " .
              "and contains(@class, 'edit_code'))]/following-sibling::div[1]/div";
-        // **Waited for, not merely looked for.** Ace attaches when its module
-        // has loaded, and how long that takes relative to the step varies by
-        // Moodle version: on 5.3 it is always up before Behat acts, because
-        // the pending-JS queue Behat waits on is longer there, while on 4.3 to
-        // 5.2 it is often still pending. A single look therefore passed on one
-        // set of branches and failed on the other with "Ace editor not found",
-        // whichever way round the step was written. Waiting is right on both:
-        // the editor is coming either way.
-        $this->ensure_element_exists($xpath, 'xpath_element');
+        // **Either state is legitimate, so the step accepts both.** Whether
+        // Ace has attached by the time a step runs depends on the Moodle
+        // version: on 5.3 it always has, because the pending-JS queue Behat
+        // waits on before each step is longer there, and the textarea
+        // underneath is then hidden and cannot be typed into. On 4.3 to 5.2 it
+        // often has not, and on a page where it never does -- a quiz attempt
+        // on 5.0, measured -- waiting only spends the timeout before failing.
+        //
+        // So: drive the editor where there is one, and set the textarea where
+        // there is not. Setting the textarea first is safe, because Ace
+        // initialises itself from the textarea's value if it attaches later.
+        $editor = $this->getSession()->getPage()->find('xpath', $xpath);
+        if ($editor === null) {
+            $this->execute('behat_forms::i_set_the_field_with_xpath_to', [
+                "//textarea[@name='$elname' or contains(@name, '$elname')]",
+                $value,
+            ]);
+            return;
+        }
         // We inject JS into the browser to set the Ace editor contents...
         // (Gross) JS to take the x-path for the div managed by Ace,
         // open editor for that div, and set the editors value.
