@@ -24,6 +24,7 @@
 
 namespace qtype_coderunner\v6;
 
+use qtype_coderunner\constants;
 use local_coderunner_manager\prototype;
 use local_coderunner_manager\prototype_repository;
 
@@ -838,5 +839,314 @@ final class question_form_test extends \advanced_testcase {
         $questiondata->options->prototypeid = null;
 
         return $questiondata;
+    }
+
+    /**
+     * Gives a question an override of its own, as the author would.
+     *
+     * @param int $questionid the question.
+     * @param string $field the field to override.
+     * @param mixed $value the value it overrides with.
+     * @return \stdClass the reloaded question data.
+     */
+    private function override_field(int $questionid, string $field, $value): \stdClass {
+        global $DB;
+
+        $stored = $DB->get_field('question_coderunner_options', 'overrides', ['questionid' => $questionid]);
+        $overrides = json_decode((string) $stored, true) ?: [];
+        $overrides[$field] = $value;
+        $DB->set_field(
+            'question_coderunner_options',
+            'overrides',
+            json_encode($overrides),
+            ['questionid' => $questionid]
+        );
+
+        return $this->reload_question($questionid);
+    }
+
+    /**
+     * What a rebuild submits for the precheck menu, as the browser does.
+     *
+     * @param array $extra the submitted fields.
+     * @return array the same fields with the reload button added.
+     */
+    private function precheck_rebuild(array $extra): array {
+        return $extra + [\qtype_coderunner_edit_form::PRECHECK_RELOAD_BUTTON => 'Update'];
+    }
+
+    /**
+     * Changing the precheck menu to *Selected* offers the per-test *Test type*
+     * column straight away, rather than only once the question is saved.
+     *
+     * Reported by the author on 3 December. The column's presence is settled
+     * while the form is built, from a setting the author has changed but not
+     * yet saved, so the form has to be built again for the new choice -- the
+     * mechanism the prototype picker and the UI plugin menu already use.
+     */
+    public function test_a_rebuild_offers_the_test_type_column_for_the_chosen_precheck(): void {
+        $this->make_prototype('python3', ['precheck' => constants::PRECHECK_DISABLED]);
+        $questiondata = $this->make_question('python3');
+        $questiondata = $this->inherit_field((int) $questiondata->id, 'precheck');
+
+        $mform = $this->quickform($this->build_form($questiondata));
+        $this->assertFalse(
+            $mform->elementExists('testtype[0]'),
+            'As saved, the question prechecks nothing and the column is not offered.'
+        );
+
+        $_POST = $this->precheck_rebuild([
+            'precheck' => (string) constants::PRECHECK_SELECTED,
+            settings_form::INHERIT_PREFIX . 'precheck' => '0',
+        ]);
+        try {
+            $mform = $this->quickform($this->build_form($questiondata));
+            $this->assertTrue(
+                $mform->elementExists('testtype[0]'),
+                'The column is offered for the precheck the author has just chosen.'
+            );
+        } finally {
+            $_POST = [];
+        }
+    }
+
+    /**
+     * Moving the menu off *Selected* takes the column away again.
+     *
+     * The other direction, and the one a fix that only ever added the column
+     * would leave broken.
+     */
+    public function test_a_rebuild_drops_the_test_type_column_when_precheck_leaves_selected(): void {
+        $this->make_prototype('python3', ['precheck' => constants::PRECHECK_SELECTED]);
+        $questiondata = $this->make_question('python3');
+        $questiondata = $this->inherit_field((int) $questiondata->id, 'precheck');
+
+        $mform = $this->quickform($this->build_form($questiondata));
+        $this->assertTrue($mform->elementExists('testtype[0]'), 'As saved, the column is offered.');
+
+        $_POST = $this->precheck_rebuild([
+            'precheck' => (string) constants::PRECHECK_ALL,
+            settings_form::INHERIT_PREFIX . 'precheck' => '0',
+        ]);
+        try {
+            $mform = $this->quickform($this->build_form($questiondata));
+            $this->assertFalse(
+                $mform->elementExists('testtype[0]'),
+                'Under every precheck but Selected the column says the same thing on every row.'
+            );
+        } finally {
+            $_POST = [];
+        }
+    }
+
+    /**
+     * Ticking *Inherit* follows the prototype, not the question's stored
+     * override.
+     *
+     * `disabledIf` greys the menu while the box is ticked and a disabled
+     * control submits nothing, so the rebuild has only the box to go on. Read
+     * from the resolved settings instead, the question's own override -- still
+     * in the database until the save -- would answer for a field the author
+     * has just handed back.
+     */
+    public function test_a_rebuild_follows_the_inherit_box_back_to_the_prototype(): void {
+        $this->make_prototype('python3', ['precheck' => constants::PRECHECK_DISABLED]);
+        $questiondata = $this->make_question('python3');
+        $questiondata = $this->override_field(
+            (int) $questiondata->id,
+            'precheck',
+            constants::PRECHECK_SELECTED
+        );
+
+        $mform = $this->quickform($this->build_form($questiondata));
+        $this->assertTrue($mform->elementExists('testtype[0]'), 'The question overrides precheck to Selected.');
+
+        // The box ticked, and so no value from the menu beside it.
+        $_POST = $this->precheck_rebuild([settings_form::INHERIT_PREFIX . 'precheck' => '1']);
+        try {
+            $mform = $this->quickform($this->build_form($questiondata));
+            $this->assertFalse(
+                $mform->elementExists('testtype[0]'),
+                'Handed back to the prototype, the question prechecks nothing.'
+            );
+        } finally {
+            $_POST = [];
+        }
+    }
+
+    /**
+     * The request that saves builds the form in the shape the browser drew.
+     *
+     * The author's new precheck is not stored until this save completes, so
+     * the resolved settings cannot say whether the column was on the form.
+     * Were it not offered here, the per-test choices the author just made
+     * would not be read back, and `restore_hidden_testcase_columns()` would lay
+     * the stored values over the top of them.
+     */
+    public function test_the_saving_request_keeps_the_column_the_browser_drew(): void {
+        $this->make_prototype('python3', ['precheck' => constants::PRECHECK_DISABLED]);
+        $questiondata = $this->make_question('python3');
+        $questiondata = $this->inherit_field((int) $questiondata->id, 'precheck');
+
+        // A save, not a rebuild: no reload button, and the test cases carrying
+        // the column the rebuilt form drew. The submission marker is what
+        // formslib reads to know this is a submission at all.
+        $_POST = [
+            '_qf__qtype_coderunner_edit_form' => '1',
+            'sesskey' => sesskey(),
+            'precheck' => (string) constants::PRECHECK_SELECTED,
+            settings_form::INHERIT_PREFIX . 'precheck' => '0',
+            'testtype' => [(string) constants::TESTTYPE_BOTH, (string) constants::TESTTYPE_NORMAL],
+        ];
+        try {
+            $mform = $this->quickform($this->build_form($questiondata));
+            $this->assertTrue(
+                $mform->elementExists('testtype[0]'),
+                'The column the author filled in has to be read back.'
+            );
+        } finally {
+            $_POST = [];
+        }
+    }
+
+    /**
+     * The precheck reload button is registered as a no-submit button, and so
+     * skips the form's client-side validation.
+     *
+     * Both halves matter, and for the reasons the picker's own tests set out:
+     * a name missing from the no-submit list exactly when the button has been
+     * pressed makes formslib take the press for an ordinary submission, and a
+     * button registered after it was created still runs every rule on the
+     * form -- including the picker's required rule.
+     */
+    public function test_the_precheck_reload_button_skips_client_validation(): void {
+        $this->make_prototype('python3');
+        $mform = $this->quickform($this->build_form($this->make_question('python3')));
+
+        $this->assertTrue($mform->isNoSubmitButton(\qtype_coderunner_edit_form::PRECHECK_RELOAD_BUTTON));
+
+        $button = $mform->getElement(\qtype_coderunner_edit_form::PRECHECK_RELOAD_BUTTON);
+        $this->assertSame(1, $button->getAttribute('data-no-submit'));
+        $this->assertStringContainsString('skipClientValidation', (string) $button->getAttribute('onclick'));
+    }
+
+    /**
+     * Whether a section's heading is drawn expanded.
+     *
+     * Read from the form's own collapsible register, which is where
+     * `setExpanded()` records the answer -- `false` against a heading meaning
+     * not collapsed. The defaults core applies to headings nothing has spoken
+     * for are settled during rendering, so a heading absent from the register
+     * is one this form never decided about, and the test says so rather than
+     * guessing.
+     *
+     * @param \MoodleQuickForm $mform the form.
+     * @param string $header the heading's element name.
+     * @return bool true if it starts expanded.
+     */
+    private function section_is_expanded(\MoodleQuickForm $mform, string $header): bool {
+        $this->assertArrayHasKey(
+            $header,
+            $mform->_collapsibleElements,
+            "The form set no expanded state for '{$header}'."
+        );
+        return $mform->_collapsibleElements[$header] === false;
+    }
+
+    /**
+     * A section the question changes something in starts expanded, and one it
+     * does not starts closed.
+     *
+     * The author's request of 3 December: a change behind a closed heading is
+     * what the count on the heading exists to prevent, so the section opens as
+     * well. See `section_is_open()` for the measurement that made this
+     * affordable where an earlier draft had rejected it.
+     */
+    public function test_a_section_with_a_change_in_it_starts_open(): void {
+        $this->make_prototype('python3');
+        $questiondata = $this->make_question('python3');
+        $questiondata->options->overrides = json_encode([
+            'template' => 'MY TEMPLATE',
+            'grader' => 'TemplateGrader',
+        ]);
+
+        $mform = $this->quickform($this->build_form($questiondata));
+
+        $this->assertTrue(
+            $this->section_is_expanded($mform, 'section_' . form_section::TEMPLATE->value),
+            'The Template section holds a change, so it opens.'
+        );
+        $this->assertTrue(
+            $this->section_is_expanded($mform, 'section_' . form_section::GRADING->value),
+            'So does Grading, where the grader is counted.'
+        );
+        $this->assertFalse(
+            $this->section_is_expanded($mform, 'section_' . form_section::SANDBOX->value),
+            'The Sandbox section holds nothing of the question own, so it stays closed.'
+        );
+    }
+
+    /**
+     * An override that restates what the field would inherit does not open its
+     * section.
+     *
+     * The same rule the heading counts by, and the one that makes this
+     * bearable on a migrated question: the migration pins twenty fields
+     * whether or not the value differs, and opening a section for each of them
+     * would arrive with the whole form expanded.
+     */
+    public function test_a_redundant_override_does_not_open_its_section(): void {
+        $this->make_prototype('python3', ['grader' => 'TemplateGrader']);
+        $questiondata = $this->make_question('python3');
+        $questiondata->options->overrides = json_encode([
+            // Exactly what the prototype supplies, so it changes nothing.
+            'grader' => 'TemplateGrader',
+        ]);
+
+        $mform = $this->quickform($this->build_form($questiondata));
+
+        $this->assertFalse(
+            $this->section_is_expanded($mform, 'section_' . form_section::GRADING->value),
+            'Nothing about the question differs from its prototype here.'
+        );
+    }
+
+    /**
+     * The Support files section opens when the question has support files of
+     * its own, and stays closed when it has none.
+     *
+     * The author's request of 3 December, and the one section where the rule
+     * cannot be the count on the heading: a file manager is not a set of
+     * fields, so this heading carries no count and the files themselves are
+     * what it opens on.
+     */
+    public function test_the_support_files_section_opens_when_there_are_files(): void {
+        $this->make_prototype('python3');
+        $questiondata = $this->make_question('python3');
+        $header = 'section_' . form_section::FILES->value;
+
+        $mform = $this->quickform($this->build_form($questiondata));
+        $this->assertFalse(
+            $this->section_is_expanded($mform, $header),
+            'A question with no support files has nothing to reveal.'
+        );
+
+        get_file_storage()->create_file_from_string(
+            [
+                'contextid' => $this->category->contextid,
+                'component' => 'qtype_coderunner',
+                'filearea' => 'datafile',
+                'itemid' => (int) $questiondata->id,
+                'filepath' => '/',
+                'filename' => 'data.txt',
+            ],
+            "This is data\nLine 2"
+        );
+
+        $mform = $this->quickform($this->build_form($questiondata));
+        $this->assertTrue(
+            $this->section_is_expanded($mform, $header),
+            'The question has a support file, so the section it is in opens.'
+        );
     }
 }

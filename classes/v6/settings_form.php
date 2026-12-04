@@ -623,7 +623,7 @@ class settings_form {
         }
 
         // The components' help, where the group has none of its own. Both of
-        // this field's components share `twigcontrols_help`, so the first one
+        // this field's components share `templateparamslang_help`, so the first
         // that has help speaks for them.
         foreach ($componenthelp === null ? [] : $field->perlayerwith as $componentname) {
             $component = field_registry::get($componentname);

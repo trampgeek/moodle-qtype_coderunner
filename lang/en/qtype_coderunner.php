@@ -36,17 +36,16 @@ $string['addingcoderunner'] = 'Adding a new CodeRunner Question';
 $string['allok'] = 'Passed all tests! ';
 $string['allornone'] = 'Test code must be provided either for all testcases or for none.';
 $string['allornothing'] = 'All-or-nothing grading';
-$string['allornothing_help'] = 'If \'All-or-nothing\' is checked, all test cases must be satisfied for the submission to earn any marks. Otherwise, the mark is obtained by summing the marks for all the test cases that pass and expressing this as a fraction of the maximum possible mark.
+$string['allornothing_help'] = '‘Yes’ to award marks only if every test case passes. ‘No’ to award the sum of the marks of the test cases that do pass, as a fraction of the total marks of all of them.
 
-The per-test-case marks can be specified only if the all-or-nothing checkbox is unchecked.
+Per-test-case marks can be set only when this is ‘No’. With ‘Yes’ every test counts alike, since all need to be correct for the question to earn marks.
 
-If using a template grader that awards part marks to test cases, \'All-or-nothing\' should generally be unchecked.';
+Set it to ‘No’ if the Grader is a template grader that awards part marks to a test case.';
 $string['allowattachments'] = 'Allow attachments';
 $string['allowattachments_help'] = 'Whether to allow students to add attachments to their submissions and, if so, how many. Attachments are copied into the runtime working directory and a comma-separated list of the names of the attachments is provided  to the template in the Twig variable {{ ATTACHMENTS }}. Warning: allowing attachments could have performance or disk-space implications for the Moodle and Jobe servers with large classes and/or large attachments. The Moodle server, and Jobe servers prior to February 2019, store all attachments indefinitely.';
-$string['allowedfilenames'] = 'Allowed file names';
 $string['allowedfilenamesregex'] = 'Allowed file names (regular expression)';
-$string['allowedfilenames_help'] = 'All uploaded file names must match the given PHP (Perl) regular expression, if non empty. For example, use \'.+\\\\.cpp\' to allow any C++ file or \'(?!Prog)\\\\.java\' to allow any Java file except \'Prog.java\'. Additionally, filenames must contain only alphanumeric characters plus underscore, hyphen and period, must not start with double-underscore (\'\_\_\') and must not conflict with any of the support file names. The Description is a text message shown to the student to explain what file(s) are expected. Leave empty to display the regular expression itself. Leave both empty to bypass the regular expression checking.';
 $string['allowmultiplestdins'] = 'Allow multiple stdins';
+$string['allowmultiplestdins_help'] = 'True to pass all testcases to the Twig TESTCASES variable when using a combinator grader even when one or more of the test cases has a non-empty stdin. Normally each test is run separately in that case. Useful only when using a combinator template grader that can run each test with its own stdin separately.';
 $string['answer'] = 'Sample answer';
 $string['answerprompt'] = 'Answer:';
 $string['answer_help'] = 'A sample answer can be entered here and used for checking by the question author and optionally shown to students during review. It is also used by the bulk tester script. The correctness of a non-empty answer is checked when saving unless \'Validate on save\' is unchecked';
@@ -55,11 +54,15 @@ $string['answerrequired'] = 'Please provide a non-empty answer';
 $string['answertooshort'] = 'Answer too short. Must be at least {$a} characters.';
 $string['atleastonetest'] = 'You must provide at least one test case for this question.';
 $string['ace-language'] = 'Ace language';
+$string['ace-language_help'] = 'The language used by the Ace UI plugin for syntax colouring. Defaults to the same as the sandbox language but can be set to a different value when the student is writing code in one language but the template that runs it is written in a different language (the sandbox language).
+
+A question that students may answer in more than one language is made by setting *Ace language* to a comma-separated list of languages, for example "C,C++,Java\*,Python3". Students are then given a drop-down menu to select the language their answer is written in. If exactly one of the languages has an asterisk (\'\*\') appended, that language is the default and is the initial state of the menu; with no default the menu starts empty and the student must choose. Such a question needs a template that uses the {{ANSWER\_LANGUAGE}} template variable to control how to execute the student code — see the built-in sample multilanguage question type. The {{ANSWER\_LANGUAGE}} variable is defined <i>only</i> for multilanguage questions.
+
+If the author supplies a sample answer to a multilanguage question, it must be written in the default language, if there is one, or in the first of the allowed languages otherwise.';
 $string['advanced_customisation'] = 'Advanced customisation';
 $string['answer'] = 'Answer';
-$string['answerbox_group'] = 'Answer box';
 $string['answerboxlines'] = 'Student answer rows';
-$string['answerbox_group_help'] = 'Set the number of rows to allocate for the answer box. This sets the minimum height of the User Interface element (e.g. Ace) that controls the answer box. The width is set to fit the window. If the answer overflows the box vertically or horizontally, scrollbars will appear.';
+$string['answerboxlines_help'] = 'The number of rows to allow for the student\'s answer box. This sets the minimum height of the *Student answer UI* element — the Ace editor, for instance — that occupies it. The width fits the window. If the answer overflows the box vertically or horizontally, scrollbars appear.';
 $string['answerpreload'] = 'Answer box preload';
 $string['answerpreload_help'] = 'Text supplied here will be preloaded into the student\'s answer box.';
 $string['asolutionis'] = 'Show/hide question author\'s solution:';
@@ -132,6 +135,7 @@ $string['columncontrols_help'] = 'The checkboxes select which columns of the res
 $string['confirmreset'] = 'Discard all your work on this question and reset answer box to original preloaded value?';
 $string['corruptuiparams'] = 'The UI parameters for this question or its prototype are broken. Proceed with caution.';
 $string['cputime'] = 'TimeLimit (secs)';
+$string['cputime_help'] = 'The maximum CPU time in seconds that any one sandbox run of this question may use. Leave it blank for the sandbox\'s own default, typically 5 seconds. A resource-hungry program may need more; a tighter value makes a student\'s runaway loop fail sooner.';
 $string['customisationcontrols'] = 'Customisation';
 $string['customise'] = 'Customise';
 $string['customisation'] = 'Customisation';
@@ -203,6 +207,7 @@ $string['exportthisquestion_help'] = 'This will create a Moodle XML export file 
 $string['extra'] = 'Extra template data';
 $string['extra_help'] = 'A sometimes-useful extra text field for use by the template, accessed as {{TEST.extra}}';
 $string['extractcodefromjson'] = "Ace/Scratchpad compliant";
+$string['extractcodefromjson_help'] = 'True to allow seamless switching of the UI plugin between Ace and the Scratchpad UI. Should always be True except in the rare situation that the text edited by Ace is JSON with an ‘answer_code’ key, which would otherwise be interpreted to mean the response came from the Scratchpad UI.';
 
 $string['fail'] = 'Fail';
 $string['fails'] = 'failures';
@@ -213,11 +218,20 @@ $string['feedback'] = 'Feedback';
 $string['feedback_quiz'] = 'Set by quiz';
 $string['feedback_show'] = 'Force show';
 $string['feedback_hide'] = 'Force hide';
-$string['feedback_help'] = 'Choose \'Set by quiz\' to allow the quiz\'s review options (specifically the
-\'Specific feedback\' setting) to control display of the result table, \'Force show\' to show the result table regardless and \'Force hide\' to hide it regardless';
+$string['feedback_help'] = 'Whether the student sees the results table after a submission.
+
+* *Set by quiz* - the quiz\'s review options decide, specifically its ‘Specific feedback’ setting.
+* *Force show* - always shown, whatever the quiz says.
+* *Force hide* - never shown, whatever the quiz says.';
 $string['fileheader'] = 'Support files';
 $string['filenamesexplain'] = 'Description';
+$string['filenamesexplain_help'] = 'A message shown to the student saying what file or files the question expects them to attach. Leave it empty to show the *Regular expression* itself instead (useful only to students who understand regular expressions).
+
+With both this and the *Regular expression* empty, no check is made on attached file names beyond the restrictions that always apply.';
 $string['filenamesregex'] = 'Regular expression';
+$string['filenamesregex_help'] = 'A PHP (Perl) regular expression that the name of every file a student attaches must match. For example <code>.+\\\\.cpp</code> allows any C++ file, and <code>(?!Prog)\\\\.java</code> any Java file except <code>Prog.java</code>. Leave it empty to accept any name.
+
+Whatever this says, a file name may contain only alphanumeric characters, underscore, hyphen and period, may not begin with a double underscore, and may not be the name of one of the question\'s support files.';
 $string['filloutoneanswer'] = 'You must enter source code that satisfies the specification. The code you enter will be executed to determine its correctness and a grade awarded accordingly.';
 $string['firstfailure'] = 'First failing test case: {$a}';
 $string['forexample'] = 'For example';
@@ -230,9 +244,11 @@ $string['gapfillerui_sync_interval_secs_descr'] = 'The time interval in seconds 
 $string['giveup'] = 'Stop button';
 $string['giveup_aftermaxmarks'] = 'Available once mark cannot be improved';
 $string['giveup_always'] = 'Always available';
-$string['giveup_help'] = 'If this option is enabled, students will see a button to stop interacting with the question, and instead display the general feedback.
+$string['giveup_help'] = 'Whether the student gets a *Stop and read final feedback* button, which ends their work on the question and shows the general feedback in place of further attempts.
 
-The \'Stop and read final feedback\' can be shown from the start, or only once the student can no longer improve their mark, due to the penalty regime.';
+* *Never available* - no such button.
+* *Available once mark cannot be improved* - the button appears only when the penalty regime means a further submission could not raise the student\'s mark.
+* *Always available* - the button is there from the first attempt.';
 $string['giveup_never'] = 'Never available';
 
 $string['globalextra'] = 'Global extra';
@@ -254,76 +270,15 @@ $string['graphhelp'] = '- Double click at a blank space to create a new node/sta
 $string['goodemptyprecheck'] = 'Passed';
 $string['gotcolhdr'] = 'Got';
 $string['grader'] = 'Grader';
+$string['grader_help'] = 'How the output of a run is marked.
+
+* *Exact match* - the output from each test case must equal the expected value exactly. Trailing white space is stripped from every line, and trailing blank lines are dropped, before the comparison.
+* *Nearly exact match* - as above, but runs of spaces and tabs are collapsed to a single space, blank lines are dropped and both strings are lower-cased.
+* *Regular expression* - the expected output is read as a regular expression, without PERL-style delimiters, and the test passes if a match is found anywhere in the output. For example, an expected value of <code>ab.*z</code> matches any output holding ‘ab’ with a ‘z’ somewhere after it. Begin and end the expression with <code>\\A</code> and <code>\\Z</code> to require it to match the whole output. Matching uses the MULTILINE and DOTALL options.
+* *Template grader* - the template tests *and* grades the answer, and the program\'s only output is a JSON record giving the result. What that record must contain differs between a per-test template and a combinator, and is set out in <a href="https://trampgeek.github.io/moodle-qtype_coderunner/#grading-with-templates">the documentation</a>.
+
+With a combinator template grader the Result columns field has no effect: the grading program formats the result table itself.';
 $string['grading'] = 'Grading';
-$string['gradingcontrols'] = 'Grading controls';
-$string['gradingcontrols_help'] = 'The default \'exact match\' grader
-awards marks only if the output from the run exactly matches the expected value defined
-by the testcase. Trailing white space is stripped from all lines, and any trailing
-blank lines are deleted, before the
-equality test is made.
-
-The near-equality grader is similar except that it
-also collapses multiple spaces and tabs to a single space, deletes all blank
-lines and converts the strings to lower case.
-
-The \'regular expression\' grader uses the \'expected\'
-field of the test case as a regular expression (without PERL-type delimiters)
-and tests the output to see
-if a match to the expected result can be found anywhere within the output. For
-example, an expected value of \'ab.*z\' would match any output that contains the
-the characters \'ab\' anywhere in the output and a \'z\' character somewhere later.
-To force matching of the entire output, start and end the regular expression
-with \'\A\' and \'\Z\' respectively. Regular expression matching uses MULTILINE
-and DOTALL options.
-
-The \'template grader\' option assumes that the output
-from the program is actually a
-grading result, i.e. that the template tests *and grades* the student answer.
-The only output from such a template program must be a JSON-encoded record.
-
-If the template is a per-test template (i.e., not a combinator), the JSON string must describe a row of the
-results table and should contain at least a \'fraction\' field, which is multiplied by TEST.mark to decide how
-many marks the test case is awarded. It should usually also contain a \'got\'
-field, which is the value displayed in the \'Got\' column of the results table.
-The other columns of the results table (testcode, stdin, expected) can also
-be defined by the template grading program and will be used instead of the values from
-the testcase. As an example, if the output of the program is the string
-<code>{"fraction":0.5, "got": "Half the answers were right!"}</code>, half marks would be
-given for that particular test case and the \'Got\' column would display the
-text "Half the answers were right!". Other columns can be added to the result
-table by adding extra attributes to the JSON record and also to the question\'s
-Result Columns field.
-
-If the template is a combinator, the JSON string output by the template grader
-should again contain a \'fraction\' field, this time for the total mark,
-and may contain zero or more of \'prologuehtml\', \'testresults\',
-\'epiloguehtml\', \'columnformats\', \'showoutputonly\', \'showdifferences\'
-and \'graderstate\'.
-The \'prologuehtml\' and \'epiloguehtml\' fields are html
-that is displayed respectively before and after the (optional) result table. The
-\'testresults\' field, if given, is a list of lists used to display some sort
-of result table. The first row is the column-header row and all other rows
-define the table body. Two special column header values exist: \'iscorrect\'
-and \'ishidden\'. The \'iscorrect\' column(s) are used to display crosses or
-ticks for 0 and 1 respectively. The \'ishidden\' column isn\'t
-actually displayed but 0 or 1 values in the column can be used to turn on and
-off row visibility. Students do not see hidden rows but markers and other
-staff do. If a \'testresults\' table is supplied an optional
-\'columnformats\' field can also be supplied. This should be a list
-of strings, one per column excluding the \'iscorrect\' and the \'ishidden\'
-columns. The strings specify the format to be used to display the cell values;
-currently the only supported formats are \'%s\' for a normal string display
-(which is sanitised and wrapped in a \'pre\' element) and \'%h\' for an html
-value that should not be further processed before display.
-The \'showdifferences\' field turns on display of a \'Show Differences\'
-button after the results table if the awarded mark fraction is not 1.0.
-The \'showoutputonly\' field, if true, is used when the question is to be
-used only to display the output and perhaps images from a run, with no mark.
-The \'graderstate\' variable is a string value that the question author can
-use to pass grading information between question attempts. If included
-in the grading response to a submission it will be available on the next
-submission as the Twig variable \'QUESTION.stepinfo.graderstate\'.
-';
 $string['graph_ui_invalidserialisation'] = 'GraphUI: invalid serialisation';
 $string['graphui_isfsm_descr'] = 'True if the graph represents a Finite State Machine, in which case it can contain an incoming edge from nowhere (the start edge) and can have \'accept\' nodes';
 $string['graphui_isdirected_descr'] = 'True if edges are directed';
@@ -339,6 +294,9 @@ $string['graphui_lockedgeset_descr'] = 'If true prevents the user from adding or
 $string['graphui_lockedgelabels_descr'] = 'True to prevent the user from editing edge labels. This also prevents any new edges from having labels.';
 $string['hidden'] = 'Hidden';
 $string['hidecheck'] = 'Hide check';
+$string['hidecheck_help'] = '‘Yes’ to take the Check button away, leaving the student no way to submit the question for grading from within the question itself; their answer is saved and graded when the attempt is submitted. This is for Deferred feedback and similar quiz behaviours, where grading on demand is not wanted.
+
+Hiding Check while Precheck is enabled leaves the student a Precheck button and nothing else; the question author can use this to provide students with a limited sanity check on their answer during tests and exams.';
 $string['hidedetails'] = 'Hide details';
 $string['hidedifferences'] = 'Hide differences';
 $string['HIDE'] = 'Hide';
@@ -346,6 +304,10 @@ $string['HIDE_IF_FAIL'] = 'Hide if fail';
 $string['HIDE_IF_SUCCEED'] = 'Hide if succeed';
 $string['hiderestiffail'] = 'Hide rest if fail';
 $string['hoisttemplateparams'] = 'Hoist template parameters';
+$string['hoisttemplateparams_help'] = 'In early CodeRunner versions, the template parameters were provided to the Twig environment only via the
+QUESTION variable, as an array QUESTION.parameters. If Hoist Template Parameters is true, however
+(the normal case nowadays) each individual element of the QUESTION.parameters array is added to
+the Twig environment, so you can refer to it as <code>{{ my_param }}</code> rather than <code>{{ QUESTION.parameters["my_param"] }}</code>.';
 $string['howtogetmore'] = 'For more detailed information, save the question with \'Validate on save\' unchecked and test manually';
 $string['htmlui_html_src_descr'] = "Sets the source for the HTML code. Must be either 'globalextra' or 'prototypeextra'.";
 $string['htmlui_sync_interval_secs_descr'] = 'The time interval in seconds between calls to sync the UI contents back to the question answer. 0 for no such auto-syncing.';
@@ -384,70 +346,19 @@ $string['jobe_warning_html'] = "<p style='background-color:yellow'>Run using the
 $string['jobe_canterbury_html'] = "<p style='color:gray; font-style:italic; font-size:smaller'>Run on the University of Canterbury's Jobe server.</p>";
 
 $string['language'] = 'Sandbox language';
-$string['languages'] = 'Languages';
-$string['languages_help'] = 'The sandbox language is the computer language used
-to run the submission. This should not usually need altering from the value in the
-parent template; tweak it at your peril.
+$string['language_help'] = 'The computer language in which the question\'s template code is written, and hence the language of the program that Jobe compiles or interprets on each run. It comes from the question type\'s prototype and should seldom need changing on a question; tweak it at your peril.
 
-Ace-language is the
-language used by the Ace code editor (if enabled) for the student\'s answer.
-By default this is the same as the sandbox language; enter a different
-value here only if the template language is different from the language
-that the student is expected to write (e.g. if a Python template is
-used to preprocess a student\'s C program and then execute it in a subprocess).
-
-Multi-language questions, that is questions that students can answer in
-more than one language, are enabled by setting the Ace-language to a comma-separated
-list of languages. Students are then presented with a drop-down menu to select
-the language in which their answer is written. If exactly one of the languages
-has an asterisk (\'\*\') appended, that language is chosen as the default language,
-which is selected as the initial state of the drop-down menu. For example,
-an Ace-language value of "C,C++,Java\*,Python3" would allow student to submit in
-C, C++, Java or Python3 but the drop-down menu would initially show Java which
-would be the default. If no default is specified the
-initial state of the drop-down is empty and the student must choose a language.
-Multilanguage questions require a special template that uses the {{ANSWER\_LANGUAGE}}
-template variable to control how to execute the student code. See the built-in
-sample multilanguage question type. The {{ANSWER\_LANGUAGE}} variable is defined
-<i>only</i> for multilanguage questions.
-
-If the author wishes to supply a sample answer to a multilanguage question,
-they must write it in the default language, if specified, or the
-first of the allowed languages otherwise.';
-
+It is not necessarily the language the student writes in. Where a template written in one language runs student code written in another — a Python template that preprocesses a student\'s C program and then runs it in a subprocess, say — this is the template\'s language, and *Ace language* is the student\'s.';
 $string['languageselectlabel'] = 'Language';
 $string['legacyuiparams'] = 'UI parameters can no longer be defined within the template parameters field. Please move the following to the UI parameters field instead: ';
 $string['legacyuiparams2'] = 'UI parameters can no longer be defined within the template parameters field. Please move the following to the UI parameters field instead, removing the \'{$a->uiname}_\' prefix: ';
 $string['listprototypeduplicates'] = 'Question ID: {$a->id} <ul><li>Name: {$a->name}</li><li>Category: {$a->category}</li></ul>';
 $string['mark'] = 'Mark';
 $string['marking'] = 'Mark allocation';
-$string['markinggroup'] = 'Marking';
-$string['markinggroup_help'] = 'If \'All-or-nothing\' is checked, all test cases must be satisfied
-for the submission to earn any marks. Otherwise, the mark is obtained
-by summing the marks for all the test cases that pass
-and expressing this as a fraction of the maximum possible mark.
-The per-test-case marks can be specified only if the all-or-nothing
-checkbox is unchecked. If using a template grader that awards
-part marks to test cases, \'All-or-nothing\' should generally be unchecked.
-
-The mandatory penalty regime is a comma-separated list of penalties (each a percent)
-to apply to successive submissions. These are absolute, not cumulative. As a
-special case the last penalty can be \'...\' to mean "extend the previous
-two penalties as an arithmetic progression up to 100". For example,
-<code>0,5,10,30,...</code> is equivalent to <code>0,5,10,30,50,70,90,100</code>.
-If there are more submissions than defined penalties, the last value is used.
-Spaces can be used in lieu of commas as a separator.
-
-The default penalty regime can be set site-wide by a system administrator using
-Site administration > Plugins > Question types > CodeRunner.
-
-Set the penalty regime to \'0\' for zero penalties on all submissions.
-
-The penalty regime is ignored and no penalties are applied if the quiz is
-run using the \'Adaptive (no penalties)\' behaviour.';
 $string['maxfilesize'] = 'Max allowed file size (bytes)';
 $string['maxfilesize_help'] = 'Select the maximum file upload size (bytes). Allowing large file uploads with large classes can impact performance and and disk space on both Moodle and Jobe servers.';
 $string['memorylimit'] = 'MemLimit (MB)';
+$string['memorylimit_help'] = 'The maximum memory in megabytes that any one sandbox run of this question may use, counting everything the run needs — libraries, interpreters, virtual machines and all. Leave it blank for the sandbox\'s own default, which depends on the language. Enter 0 for no limit at all.';
 $string['coderunner:management'] = 'Access CodeRunner management dashboard';
 $string['mgmt_navlink'] = 'CodeRunner management';
 $string['mgmt_needs_courseid'] = 'This page must be accessed via the CodeRunner management link in your course navigation, not directly by URL. Please go to your course and use the link from there.';
@@ -545,7 +456,14 @@ $string['outputdisplayarea_missing_image_extension'] = 'Cannot display image, in
 
 $string['passes'] = 'passes';
 $string['penaltyregime'] = '(penalty regime: {$a} %)';
-$string['penaltyregimelabel'] = 'Penalty regime:';
+$string['penaltyregimelabel'] = 'Penalty regime';
+$string['penaltyregimelabel_help'] = 'A comma-separated list of penalties, each a percentage, applied to successive submissions. They are absolute, not cumulative: the third number is the penalty on a third submission, not an amount added to the second.
+
+As a special case the last entry may be ‘...’, meaning “carry the previous two penalties on as an arithmetic progression up to 100”. So <code>0,5,10,30,...</code> is the same as <code>0,5,10,30,50,70,90,100</code>. If a student submits more often than there are penalties, the last one applies to every further submission. Spaces may be used in place of commas.
+
+Enter ‘0’ for no penalty on any submission. The regime is ignored altogether when the quiz runs with the ‘Adaptive (no penalties)’ behaviour.
+
+The site default value is defined in the CodeRunner prototype manager’s ‘Site defaults’ prototype, and can be customised by a Moodle administrator.';
 $string['pass'] = 'Pass';
 $string['pluginname'] = 'CodeRunner';
 $string['pluginnameadding'] = 'Adding a CodeRunner question';
@@ -562,31 +480,16 @@ $string['precheck_empty'] = 'Empty';
 $string['precheck_examples'] = 'Examples';
 $string['precheck_selected'] = 'Selected';
 $string['precheck_all'] = 'All';
-$string['precheck_help'] = 'Set what button are available for students to
-submit answers. Usually at least a Check button is shown but this can be
-hidden (e.g. for use in Deferred Feedback contexts) if <i>Hide check</i> is checked.
+$string['precheck_help'] = 'Whether students get a Precheck button beside Check, giving them a penalty-free run against some of the question\'s test cases, and if so which cases that run uses. The template code can control how to behave when precheck is clicked via the Twig <code>IS_PRECHECK</code> variable, but the default behaviour of the built-in question types is as follows:
 
-If Precheck is enabled, students will have an extra button to the left of the
-usual check button to give them a penalty-free run to check their code against
-a subset of the question test cases. Then<ul>
-<li>If \'Empty\' is selected, a single run
-will be done with the per-test template using a testcase in which all the
-fields (testcode, stdin, expected, etc) are the empty string. Non-empty output
-is deemed to be a precheck failure. Use with caution:
-some question types will not handle this correctly, e.g. write-a-program questions
-that generate output.
-</li><li>If \'Examples\' is selected, the code will
-be tested against all the tests for which \'use_as_example\' has been checked.
-</li><li>If \'Selected\' is selected, an extra UI element is added to each test case
-to allow the author to select a specific subset of the tests.
-</li><li>If \'All\' is selected, all test cases are run (although their behaviour might
-be different from the normal Check, if the template code so chooses).
-</ul>
-The template can check whether or not the run is a precheck run using the
-Twig parameter {{ IS_PRECHECK }}, which is "1" during precheck runs and
-"0" otherwise.';
+* *Disabled* - no Precheck button.
+* *Empty* - checks with a single run of the per-test template with every test case field (testcode, stdin, expected and the rest) empty. Any output at all counts as a failure. For many question types, this behaves as a syntax check. But use with caution: a question type that produces output of its own, such as a write-a-program question, will fail a precheck it ought to pass.
+* *Examples* - checks using only those test cases for which ‘Use as example’ is checked.
+* *Selected* - checks using only the testcases selected by the author using an additional UI element present in each test case when this option is used.
+* *All* - checks using every test case.';
 $string['precheck_only'] = 'Precheck only';
 $string['precheckingemptyset'] = 'Prechecking examples, but there aren\'t any!';
+$string['precheckreload'] = 'Update the form for the chosen precheck setting';
 $string['privacy:metadata'] = 'The CodeRunner question type plugin does not store any personal data.';
 $string['prototypecontrols'] = 'Prototyping';
 $string['prototypeexists'] = 'This is a prototype; cannot change question type.';
@@ -1217,24 +1120,24 @@ the column headers by entering a value for the resultcolumns (leave blank for
 the default behaviour).
 
 If supplied, the resultcolumns field must be a
-JSON-encoded list of column specifiers. Each column specifier is itself a list,
-typically with just two or three elements. The first element is the column
+JSON-encoded list of column specifiers. Each column specifier is itself a list of
+(usually) two or three elements. The first element is the column
 header, the second element is the field from the TestResult object being
-displayed in the column and the optional third element is an sprintf format
+displayed in that column and the optional third element is an sprintf format
 string used to display the field.
 
 The fields available in the standard
 TestResult object are: testcode, stdin, expected, got, extra, awarded, and mark.
 testcode, stdin, expected and extra are the fields from the testcase while got
 is the actual output generated and awarded and mark are the actual awarded mark
-and the maximum mark for the testcase respsectively.
+and the maximum mark for the testcase respectively.
 
 Per-test template-graders may
 add their own fields, which can also be selected for display. It is also
 possible to combine multiple fields into a column by adding extra fields to the
 specifier: these must precede the sprintf format specifier, which then becomes
 mandatory. For example, to display a Mark Fraction column in the form 0.74/1.00,
-say, a column format specifier of ["Mark Fraction", "awarded", "mark",
+a column format specifier of ["Mark Fraction", "awarded", "mark",
 "%.2f/%.2f"] could be used.
 
 As a further special case, a format of %h means that
@@ -1275,41 +1178,31 @@ $string['inheritedfromdefault'] = 'CodeRunner default';
 $string['overridethisfield'] = 'Override';
 $string['sandbox'] = 'Sandbox';
 $string['showexpected'] = 'Offer an expected-output field';
+$string['showexpected_help'] = '‘Yes’ to offer an *Expected output* field on each of the question\'s test cases: what the grader compares the run\'s output against, reaching the template as <code>{{ TEST.expected }}</code>. ‘No’ for a question type that decides correctness for itself, such as one using a template grader.
+
+The switch decides only what the form offers. A field that some test case has already been given a value is shown whatever this says, so that nobody goes on being graded on a value they can no longer see; clearing the field is what stops it mattering.';
 $string['showstdin'] = 'Offer a standard input field';
+$string['showstdin_help'] = '‘Yes’ to offer a *Standard Input* field on each of the question\'s test cases: the text fed to the running program as stdin, reaching the template as <code>{{ TEST.stdin }}</code>. ‘No’ for a question type whose tests never supply input, which is most write-a-function types.
+
+The switch decides only what the form offers. A field that some test case has already been given a value is shown whatever this says, so that nobody goes on being graded on a value they can no longer see; clearing the field is what stops it mattering.';
 $string['showtestcode'] = 'Offer a test code field';
+$string['showtestcode_help'] = '‘Yes’ to offer a *Test code* field on each of the question\'s test cases: the code that exercises the student\'s answer, reaching the template as <code>{{ TEST.testcode }}</code>. ‘No’ for a question type whose tests do not need one, such as one that runs the student\'s whole program on nothing but standard input.
+
+The switch decides only what the form offers. A field that some test case has already been given a value is shown whatever this says, so that nobody goes on being graded on a value they can no longer see; clearing the field is what stops it mattering.';
 $string['showtestextra'] = 'Offer an extra template data field';
-$string['sandboxcontrols'] = 'Sandbox';
-$string['sandboxcontrols_help'] = 'All jobs are run on the Jobe sandbox, which imposes
-constraints on memory, CPU time, file output etc. Here is where you adjust those constraints.
+$string['showtestextra_help'] = '‘Yes’ to offer an *Extra template data* field on each of the question\'s test cases: a spare text field with no meaning of its own, which the template may use however it likes, available as <code>{{ TEST.extra }}</code>. ‘No’ unless the template actually reads it.
 
-\'TimeLimit (secs)\' sets the maximum CPU time in seconds  allowed for each sandbox run
-and \'MemLimit (MB)\' sets the maximum memory the run can use. A blank entry uses the sandbox\'s
-default value (typically 5 secs for the CPU time limit and a language-dependent
-amount of memory), but the defaults may not be suitable for resource-demanding
-programs. A value of zero for the maximum memory results in no limit being
-imposed. The amount of memory specified here is the total amount needed for
-the run including all libraries, interpreters, VMs etc.
-
-The \'Parameters\' entry
-is used to pass further sandbox-specific data, such as compile options and
-API-keys. It should generally be left blank but if non-blank it must be a valid
-JSON record. In the case of the jobe sandbox, available attributes include
-disklimit, streamsize, numprocs, compileargs, linkargs, runargs and interpreterargs. For
-example <code>{"compileargs":["-std=c89"]}</code> for a C question would force C89
-compliance and no other C options would be used. See the jobe documentation
-for details. Some sandboxes (e.g. the deprecated Ideone sandbox) may silently ignore any or all of
-these settings.
-
-It is possible to select a different jobeserver by defining a \'jobeserver\'
-parameter and also, optionally, a \'jobeapikey\' parameter. For example, if the
-\'Parameters\' field is set to <code>{"jobeserver": "myspecialjobe.com"}</code>, the run
-will instead by submitted to the server "myspecialjobe.com".
-';
+The switch decides only what the form offers. A field that some test case has already been given a value is shown whatever this says, so that nobody goes on being graded on a value they can no longer see; clearing the field is what stops it mattering.';
 $string['enable_sandbox_ws'] = "Enable sandbox web service";
 $string['enable_sandbox_ws_desc'] = 'Enable the web service allowing direct
 access to the sandbox server (usually Jobe).';
 $string['sandboxerror'] = 'Error from the sandbox [{$a->sandbox}]: {$a->message}';
 $string['sandboxparams'] = 'Sandbox parameters';
+$string['sandboxparams_help'] = 'Further data passed to the sandbox, such as compile options or an API key. Normally left blank; if non-blank it must be a valid JSON record.
+
+For the Jobe sandbox the available attributes include <code>disklimit</code>, <code>streamsize</code>, <code>numprocs</code>, <code>compileargs</code>, <code>linkargs</code>, <code>runargs</code> and <code>interpreterargs</code>. For example <code>{"compileargs":["-std=c89"]}</code> on a C question forces C89 compliance, and no other C options are used. See the Jobe documentation for the rest.
+
+A different Jobe server can be chosen here with a <code>jobeserver</code> attribute and, where it needs one, a <code>jobeapikey</code>. For example <code>{"jobeserver": "myspecialjobe.com"}</code> sends this question\'s runs to that server instead of the site\'s usual one. Usable only if site networking and firewalling permits access to the specified server.';
 $string['seethisquestioninthequestionbank'] = 'See this question in the question bank';
 $string['SHOW'] = 'Show';
 $string['showcolumns'] = 'Show columns:';
@@ -1319,11 +1212,13 @@ The defaults are appropriate for most uses.';
 $string['showdetails'] = 'Show details';
 $string['showdifferences'] = 'Show differences';
 $string['showsource'] = 'Template debugging';
+$string['showsource_help'] = 'If template debugging is \'Yes\', the output from a run will display the full source code (i.e. the template after Twig expansion) submitted to Jobe for each run. For use only by question authors during development. Should never be used on live questions.';
 $string['sourcecodeallruns'] = 'Debug: source code from all test runs';
 $string['stdin'] = 'Standard Input';
 $string['stdin_help'] = 'The standard input to the test, seen by the template as {{TEST.stdin}}';
 $string['student_answer'] = 'Student answer';
 $string['student_answer_ui'] = 'Student answer UI';
+$string['student_answer_ui_help'] = 'Selects the plugin that a student interacts with when constructing their answer. For example, the Ace UI gives the student a code editor rather than a raw text area. For other options see <a href="https://github.com/trampgeek/moodle-qtype_coderunner/blob/Version6/docs/index.md#user-interface-selection">the full documentation.</a>';
 $string['submitbuttons'] = 'Submit buttons';
 $string['supportscripts'] = 'Support scripts';
 $string['supportscripts_desc'] = 'The <a href="{$a->link}">CodeRunner management page</a> provides links to several support scripts for managing CodeRunner questions, including a bulk tester that tests that sample answers for all questions in a given context are marked right.';
@@ -1396,15 +1291,8 @@ $string['table_ui_missingparams'] = 'Table UI needs parameters num_columns and
 num_rows.';
 $string['template'] = 'Template';
 $string['template_changed'] = 'Per-test template changed - disable combinator? [\'Cancel\' leaves it enabled.]';
-$string['templatecontrols'] = 'Template controls';
-$string['templatecontrols_help'] = 'Checking the \'Is combinator\' checkbox
-specifies that the template is a combinator template, which combines (or attempts
-to combine) the student answer plus all test cases into a single run. If this
-checkbox is checked, you will also need to define the value of the test_splitter_re
-field, which is the PHP regular expression used to split the output from the
-program run back into a set of individual test runs. However, you do not need
-to define this if you\'re also using a template grader, as in that case the
-template code is responsible for splitting the output itself, and grading it.
+$string['iscombinatortemplate_help'] = '‘Yes’ to interpret the template as a combinator, which combines (or attempts
+to combine) the student answer plus all test cases into a single run.
 
 Combinator templates do not get passed a TEST Twig variable. Instead they
 receive a variable TESTCASES, which is a list of all the tests in the
@@ -1419,12 +1307,12 @@ problematic. If the template constructs a single program, what should the standa
 input be? The simplest (and default) solution is to
 run the test cases one at a time, using the combinator template to build
 each program, passing it a TESTCASES variable containing just a single test.
-This \'trick\' allows the combinator template to serve a dual role: it behaves
+This allows the combinator template to serve a dual role: it behaves
 as a per-test-case template (with a 1-element TESTCASES array) when the question
 author supplies standard input but as a proper combinator (with an n-element
 TESTCASES array) otherwise. To change this behaviour so that the combinator
-receives all testcases, even when stdin is present, check the \'Allow multiple
-stdins\' checkbox.
+receives all testcases, even when stdin is present, change the \'Allow multiple
+stdins\' dropdown to ‘Yes’.
 
 If a run of the combinator program results in any output to stderr, that
 is interpreted as a run error. To ensure the student gets credit for as many
@@ -1436,19 +1324,14 @@ $string['templateerror'] = 'TEMPLATE ERROR';
 $string['templategrader'] = 'Template grader';
 $string['template_help'] = 'The template defines the program(s) that run in the sandbox for a given
 student answer and test(s). There are two
-types of template:
+types of template, depending on the setting of the ‘Is combinator’ dropdown:
 
 * a per-test template, which defines a program to be run for a single test case and,
 * a \'combinator\' template which defines a program that combines all the different cases into a single program.
 
-The \'is_combinator\' checkbox is left unchecked for a per-test template and is
-set checked for a combinator template. The rest of this help panel assumes you
-are using a per-test template; see the full documentation for the use of
-combinator templates.
-
-The template is processed
+A per-test-case template is processed
 by the Twig template engine (see http://twig.sensiolabs.org)
-in a context in which STUDENT_ANSWER is the student\'s
+in a context in which the Twig STUDENT_ANSWER variable is the student\'s
 response and TEST.testcode is the code for the current testcase. These values
 (and other testcase values like TEST.expected, TEST.stdin, TEST.mark)
 can be inserted into the template by enclosing them in double braces, e.g.
@@ -1461,16 +1344,41 @@ with the language of the selected built-in type and with stdin set
 to TEST.stdin. Output from that program is then passed to the selected grader.
 See the help under \'Grading controls\' for more on that.
 
-Note that if a customised per-test template is used
-there will be a compile-and-execute job submitted to the sandbox for every test case,
+Per-test templates result in a compile-and-execute job being submitted to the sandbox for every test case,
 whereas most built-in question types define instead a combinator template that combines
-all test cases into a single run.
-
-If the template-debugging checkbox is clicked, the program generated
-for each sandbox run will be displayed in the output.';
+all test cases into a single run. For more on these, see the help text of the “Is combinator” selector.';
 $string['templateparams'] = 'Template params';
 $string['templateparamsevalpertry'] = 'Evaluate per student';
 $string['templateparamslang'] = 'Preprocessor';
+$string['templateparamslang_help'] = 'By default the template parameters field is just a JSON record that defines values added to the
+environment used for Twig expansion of the template (and other fields if Twig All is set).
+However, the template parameter can include Twig code e.g. for randomisation or it can even be
+written in any of the languages supported by the Jobe sandbox. The Preprocessor dropdown
+specifies what language processor is applied to the template parameters before they are used as part
+of the environment for template or other field expansion by Twig. In all cases, the output from a preprocessor
+pass must be pure JSON.
+
+If Twig is the preprocessor language, the Twig environment contains only the variables STUDENT and
+QUIZ which respectively contain some information about the student submitting the question and
+metadata about the QUIZ itself (e.g. QUIZ.tags). See <a href="https://trampgeek.github.io/moodle-qtype_coderunner/#preprocessing-of-template-parameters">the full documentation</a> for details.
+
+If a preprocessor other than Twig is chosen, the expansion to JSON takes place on the Jobe server.
+The settings of the random number seed extant throughout the use of the question together with the
+student and quiz information are provided to the language processor as command line parameters.
+See <a href="https://trampgeek.github.io/moodle-qtype_coderunner/#preprocessing-of-template-parameters">the full documentation</a> for details.
+
+By default, preprocessing of the template parameters field is done only once for each question in a quiz, when
+the question is first initialised by a student. However, if <i>Evaluate per student</i> is true, the template parameters are
+preprocessed separately for each student. This can be useful when using randomisation as it can give each student
+a different version of a question.
+
+<b>Warning:</b> use of a preprocessor other than Twig can have drastic performance
+implications if Evaluate-per-student is True. Preprocessing must be done before a question
+can be displayed to a student and, except for Twig, takes place on the Jobe sandbox
+server. Every attempt on every question of this sort by every student will result in a job
+being sent to that server. This can result in thousands of jobs hitting the
+Jobe server at once at the start of a large test or exam, which may
+overload it. Caveat Emptor!';
 $string['templateparamsusingsandbox'] = 'Preprocessors other than Twig use
 the sandbox server. If "Evaluate per student" is also set, then when a student
 starts a quiz all such questions initiate
@@ -1479,22 +1387,7 @@ this can overload the sandbox server. Caveat emptor!';
 $string['templateparams_help'] = 'If non-blank, the template parameters field must
 evaluate to a JSON-format record. In its simplest form the field <i>is</i> just a JSON
 record defining a set of variables that are added to the environment for the Twig
-template engine when it expands the template (and other fields if Twig All is set).
-
-If a preprocessor is specified in the Template param controls section,
-the template parameters are first processed by the specified language
-to yield a JSON record. See <a href="https://coderunner.org.nz/mod/url/view.php?id=199">
-the documentation</a> for details.
-
-<b>Warning:</b> use of a preprocessor other than Twig can have drastic performance
-implications if the Evaluate-per-student checkbox is
-checked, which it has to be if used for randomisation or for per-student question
-customisation. Preprocessing must be done before a question
-can be displayed to a student and, except for Twig, takes place on the Jobe sandbox
-server. Every attempt on every question of this sort by every student will result in a job
-being sent to that server. This can result in thousands of jobs hitting the
-Jobe server at once at the start of a large test or exam, which will probably
-overload it. Caveat Emptor!';
+template engine when it expands the template (and other fields if Twig All is set).';
 $string['testalltitle'] = 'Test all questions in this context';
 $string['testallincategory'] = 'Test all questions in this category';
 $string['testcase'] = 'Test case {$a}';
@@ -1518,6 +1411,7 @@ $string['testcode'] = 'Test code';
 $string['testcolhdr'] = 'Test';
 $string['testingquestion'] = 'Testing question {$a}';
 $string['testsplitterre'] = 'Test splitter (regex)';
+$string['testsplitterre_help'] = 'A regular expression that the grader uses to split the output from a combinator grader run into the individual test outputs. Relevant only if “Is combinator” is True and the Grader is not a template grader.';
 $string['testcode_help'] = 'The code for the test, seen by the template as {{TEST.testcode}}';
 $string['testtype'] = 'Precheck test type';
 $string['testtype_help'] = 'If Prechecking is enabled and set to \'selected\', this setting controls whether
@@ -1530,39 +1424,25 @@ $string['testtype_both'] = 'Both';
 $string['toobigfiles'] = 'Oversized file(s): {$a}';
 $string['tooshort'] = 'Answer is too short to be meaningful and has been ignored without penalty';
 $string['twigall'] = 'Twig all';
-$string['twigcontrols'] = 'Template param controls';
-$string['twigcontrols_help'] = 'Template parameters were traditionally referred to during Twig expansion in the form
-{{QUESTION.parameters.someparam}} However, if the Hoist Template Parameters
-checkbox is checked, the parameters are hoisted into the Twig global name space
-and can be referenced simply as {{someparam}}.
+$string['twigall_help'] = 'By default, the only field subject to expansion by the Twig macro processor is the
+Template, and that expansion happens immediately prior to the dispatch of a job run to the
+Jobe server. The environment supplied to Twig at that time is defined by the Template parameters field to which is added
+the QUESTION and STUDENT_ANSWER Twig variables.
 
-Ace/Scratchpad compliance allows seamless switching between the Ace and
-Scratchpad UIs. Leave checked unless you wish Ace to be able to edit a JSON string
-with an "answer_code" key, which would be taken to be a Scratchpad serialisation.
+However, if Twig All is checked, then when the question is initialised for display to the student,
+Twig macro expansion is applied to the
+question text, sample answer, answer preload, UI parameters and all test case fields. Again,
+the template parameters field defines the environment for that expansion but without the QUESTION and
+STUDENT_ANSWER variables.
 
-If Twig All is checked, Twig macro expansion is applied to the
-question text, sample answer, answer preload, UI parameters and all test case fields
-using the template parameters as an environment. You will usually
-need to turn on TwigAll if using randomisation within the template parameters.
-Note that this Twig All expansion occurs when the question is first initialised, whereas
-the Twig expansion of the template occurs much later, when the student submits
-an answer. The environment for expanding the template includes the QUESTION
-Twig variable (a subset of the entire question record), some fields of which
-might have been expanded as a result of using Twig All.
+Note that the template parameters field might also be subject to Twig expansion if its Preprocessor is set to Twig.
+That expansion takes place at question-initialisation time, so is that used by both Twig All and the normal
+template expansion. It does not include the QUESTION and STUDENT_ANSWER variables as these are
+respectively only partially defined and unavailable.
 
-The text in the template parameters field must either be JSON or must evaluate
-to yield JSON when processed by the specified Preprocessor. Be warned that choosing
-a preprocessor other than Twig results in a submission to the Jobe sandbox before
-the question can even be displayed. See <a href="https://coderunner.org.nz/mod/url/view.php?id=199">
-the documentation</a> for how to write a non-Twig preprocessor.
-
-If using a preprocessor other than Twig, a Jobe sandbox submission is usually
-required for each question for each student when they start the quiz.
-If <i>Evaluate per student</i> is unchecked a single sandbox submission will
-take place only when the question is saved; this is a relatively low-cost operation but
-is not normally useful, as it essentially prevents
-any use of per-student randomisation. It can however be used to generate
-question content in some situations.';
+You will usually
+need to turn on TwigAll if using randomisation within the template parameters, assuming the
+randomisation affects the question as presented to the student.';
 $string['twigerror'] = 'Twig error {$a}';
 $string['twigerrorintest'] = 'Twig error when processing this test {$a}';
 $string['type_header'] = 'CodeRunner question type';
@@ -1607,11 +1487,8 @@ the Ace code editor will manage both the template and the template parameters
 boxes. Otherwise a raw text box will be used.';
 $string['ui_fallback'] = 'Falling back to raw text area.';
 $string['uipluginreload'] = 'Update the form for the chosen user interface';
-$string['uiparametergroup'] = 'UI parameters';
-$string['uiparametergroup_help'] = 'A JSON string defining any User Interface
-parameter values that are either required by the UI plugin or which override the
-default values. For example, to draw larger nodes when using the GraphUI: \'{"noderadius": 30}\'';
 $string['uiparameters'] = 'UI parameters (JSON)';
+$string['uiparameters_help'] = 'A JSON record giving values for the parameters of the chosen *Student answer UI*: either ones that UI requires, or ones whose defaults you wish to override. For example <code>{"noderadius": 30}</code> draws larger nodes when the UI is the graph editor. The parameters the current UI accepts are listed below this field.';
 $string['uiparametertablehead'] = 'The {$a->uiname} UI takes the following parameters: ';
 $string['uiparamname'] = 'Name';
 $string['uiparamdesc'] = 'Description';
@@ -1624,6 +1501,7 @@ $string['unknownuiplugin'] = 'Information on an unknown plugin ({$a->pluginname}
 $string['unserializefailed'] = 'Stored test results could not be deserialised. Perhaps try regrading?';
 $string['useasexample'] = 'Use as example';
 $string['useace'] = 'Template uses ace';
+$string['useace_help'] = '‘Yes’ to display the template within the editing form using the Ace code editor, ‘No’ for a simple textarea.';
 
 $string['validateonsave'] = 'Validate on save';
 

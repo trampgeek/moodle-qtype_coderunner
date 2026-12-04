@@ -54,6 +54,32 @@ class qtype_coderunner_edit_form extends question_edit_form {
     /** @var string the hidden no-submit button that rebuilds it. */
     const UIPLUGIN_RELOAD_BUTTON = 'uipluginreload';
 
+    /** @var string The precheck field, whose setting decides whether the test cases get a Test type column. */
+    const PRECHECK_FIELD = 'precheck';
+
+    /** @var string The hidden no-submit button that rebuilds the form for a newly chosen precheck. */
+    const PRECHECK_RELOAD_BUTTON = 'precheckreload';
+
+    /**
+     * Every hidden button that rebuilds the form instead of saving it.
+     *
+     * Listed rather than read from the form's own no-submit register, for two
+     * reasons. `no_submit_button_pressed()` memoises its answer in a static
+     * that outlives a request, so in PHPUnit the first test to ask decides for
+     * all the rest -- the lesson {@see \qtype_coderunner\v6\prototype_picker}'s
+     * tests record. And the register is filled as the form is defined, so a
+     * question asked while defining it would miss whichever buttons come
+     * later.
+     *
+     * @var string[]
+     */
+    const RELOAD_BUTTONS = [
+        self::UIPLUGIN_RELOAD_BUTTON,
+        self::PRECHECK_RELOAD_BUTTON,
+        prototype_picker::RELOAD_BUTTON,
+        prototype_promotion::BUTTON,
+    ];
+
     private $acelang;
 
     /** @var string The language of the question. */
@@ -272,6 +298,70 @@ class qtype_coderunner_edit_form extends question_edit_form {
         }
 
         $this->add_uiplugin_reload($mform);
+        $this->add_precheck_reload($mform);
+    }
+
+    /**
+     * The no-submit button that rebuilds the form on a change of precheck.
+     *
+     * The third use of the picker's mechanism, and for the same reason as the
+     * other two: the setting decides what the form is made of, so the form has
+     * to be made again. *Selected* is the only precheck under which which
+     * tests a precheck runs is a per-test choice, so it is the only one that
+     * offers the per-test *Test type* column; changing to or from it adds or
+     * removes a column from every test case. Reported by the author on 3
+     * December, where the menu changed and the test cases did not.
+     *
+     * CodeRunner 5 hid the column in the browser with `authorform.js`, which
+     * it could do because the column was always drawn. Under CodeRunner 6 the
+     * column is not drawn at all unless it is offered, so there is nothing for
+     * the browser to hide and the server has to draw the form again.
+     *
+     * Both the menu and its *Inherit* box are watched, because either can
+     * change the setting in force: the box reverts it to the inherited value.
+     * The box reloads only when it is ticked, not when it is cleared —
+     * clearing it turns the author's own value on at exactly the value the
+     * control is already showing, so nothing about the form changes.
+     *
+     * @param MoodleQuickForm $mform the form being built.
+     */
+    protected function add_precheck_reload($mform): void {
+        global $PAGE;
+
+        // An inheritable field is a member of its `<field>_group`, so the
+        // element of that name is the group and not the menu; either spelling
+        // means the menu is on the form.
+        if (
+            !$mform->elementExists(self::PRECHECK_FIELD)
+            && !$mform->elementExists(self::PRECHECK_FIELD . '_group')
+        ) {
+            // No menu to follow: the field is not offered on this form.
+            return;
+        }
+
+        // Registered before it is created, so that it marks itself as skipping
+        // client-side validation.
+        $mform->registerNoSubmitButton(self::PRECHECK_RELOAD_BUTTON);
+        $mform->addElement(
+            'submit',
+            self::PRECHECK_RELOAD_BUTTON,
+            get_string('precheckreload', 'qtype_coderunner'),
+            ['class' => 'visually-hidden']
+        );
+
+        $PAGE->requires->js_call_amd(
+            'qtype_coderunner/prototypereload',
+            'init',
+            ['id_' . self::PRECHECK_FIELD, 'id_' . self::PRECHECK_RELOAD_BUTTON]
+        );
+        $PAGE->requires->js_call_amd(
+            'qtype_coderunner/prototypereload',
+            'inheritreload',
+            [
+                'id_' . settings_form::INHERIT_PREFIX . self::PRECHECK_FIELD,
+                'id_' . self::PRECHECK_RELOAD_BUTTON,
+            ]
+        );
     }
 
     /**
@@ -381,20 +471,31 @@ class qtype_coderunner_edit_form extends question_edit_form {
     /**
      * Whether a section starts open.
      *
-     * None of them does. An earlier draft opened any section holding an
-     * override, on the grounds that a change should be visible without
-     * hunting. On real data that opens most of the form: the migration pins
-     * twenty fields on every existing question (M3), so a migrated question
-     * overrides something in five of the eight sections and the form arrives
-     * almost entirely expanded. The count on the header is what stops a closed
-     * section hiding a change, which is what the design relies on.
+     * One that has a count on its heading does: a change the author has to go
+     * hunting for is the thing the count exists to prevent, and opening the
+     * section goes the rest of the way (author's request, 3 December).
+     *
+     * This reverses an earlier decision, and the measurement is why. That
+     * draft was written when the heading counted *overrides*, under which the
+     * migration's twenty pinned fields (M3) opened five of the eight sections
+     * on every existing question. The heading now counts effective differences
+     * instead -- see {@see settings_form::changed_count()} -- and over the
+     * 4,000 migrated questions of the development site that opens a median of
+     * three sections, with 0.5% of questions opening none and 3.8% opening
+     * five. Three of them are common because three pinned fields are:
+     * `penaltyregime` on 73% of questions, `templateparams` on 71% and
+     * `answerboxlines` on 63%.
+     *
+     * A section the author closes stays closed, here as anywhere else:
+     * `setExpanded()` prefers the state in the submission unless told to
+     * ignore it, so a rebuild does not reopen what they shut.
      *
      * @param form_section $section the section.
      * @param override_set $own what the question overrides.
      * @return bool true to start expanded.
      */
     protected function section_is_open(form_section $section, override_set $own): bool {
-        return false;
+        return $this->section_override_count($section, $own) > 0;
     }
 
     /**
@@ -710,7 +811,15 @@ class qtype_coderunner_edit_form extends question_edit_form {
         $options = $this->fileoptions;
         $options['subdirs'] = false;
         $mform->addElement('header', self::section_header(form_section::FILES), form_section::FILES->label());
-        $mform->setExpanded(self::section_header(form_section::FILES), 0);
+        // Open if the question has support files of its own (author's request,
+        // 3 December). This heading carries no count, because a file manager
+        // is not a set of fields to count overrides in, so the files
+        // themselves are what it opens on -- the same rule in substance as
+        // every other section's: open when this layer does something.
+        $mform->setExpanded(
+            self::section_header(form_section::FILES),
+            $this->has_own_support_files()
+        );
         $mform->addElement(
             'filemanager',
             'datafiles',
@@ -719,6 +828,37 @@ class qtype_coderunner_edit_form extends question_edit_form {
             $options
         );
         $mform->addHelpButton('datafiles', 'datafiles', 'qtype_coderunner');
+    }
+
+    /**
+     * Whether this question has support files of its own.
+     *
+     * Read from the stored file area rather than from the draft one the file
+     * manager works in: `data_preprocessing()` is what creates the draft area,
+     * and core calls it from `set_data()`, long after the definition this
+     * answers for. A rebuild needs no draft reading either, because
+     * `setExpanded()` keeps the state the submission carries, so a section the
+     * author opened to add a file is still open when the form comes back.
+     *
+     * The chain's files are not counted. The question form shows the question's
+     * own file manager and nothing else here, so files from a prototype are not
+     * in this section to be revealed.
+     *
+     * @return bool true if the question has any support file.
+     */
+    protected function has_own_support_files(): bool {
+        if (empty($this->question->id)) {
+            return false;
+        }
+
+        return get_file_storage()->get_area_files(
+            $this->context->id,
+            'qtype_coderunner',
+            'datafile',
+            (int) $this->question->id,
+            'id',
+            false
+        ) !== [];
     }
 
     /**
@@ -779,10 +919,98 @@ class qtype_coderunner_edit_form extends question_edit_form {
             // answer is the same for every test, so the column says the same
             // thing on every row — *Check only*, on all of them — and asks the
             // author to read past it. CodeRunner 5 hid it with JavaScript
-            // driven by the precheck menu; the setting is resolved here before
-            // the form is built, so it is simply not offered.
-            'testtype' => (int) $resolved->get('precheck') === constants::PRECHECK_SELECTED,
+            // driven by the precheck menu; the column is simply not offered
+            // here, and {@see add_precheck_reload()} rebuilds the form when the
+            // menu changes so that the two stay in step.
+            'testtype' => $this->offer_testtype_column(),
         ];
+    }
+
+    /**
+     * Whether this request is the form being rebuilt rather than saved.
+     *
+     * @return bool true if one of the form's reload buttons was pressed.
+     */
+    protected function is_rebuild(): bool {
+        foreach (self::RELOAD_BUTTONS as $button) {
+            if (optional_param($button, '', PARAM_RAW) !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the test cases get a per-test *Test type* column on this request.
+     *
+     * Three cases, because the authority for the form's shape is different in
+     * each, and reading the stored settings in all three is what made the menu
+     * and the test cases disagree.
+     *
+     * On a **rebuild** the author has just changed something, and the form is
+     * drawn again for the answer they now have -- which is in the submission
+     * and not yet in the database. `disabledIf` greys the menu while *Inherit*
+     * is ticked, and a disabled control submits nothing, so the box is what
+     * says which of the two to read.
+     *
+     * On the request that **saves**, the form has to be built in the shape the
+     * browser drew, whatever any setting says. A column the author filled in
+     * that is not offered here is not read back, and
+     * {@see restore_hidden_testcase_columns()} then lays the stored values over
+     * the top of their work. The submission is the only evidence of what was
+     * drawn; the resolved settings are not, because the precheck the author
+     * chose is not stored until this save completes. They are wrong in both
+     * directions -- keeping the column for a question that has just moved off
+     * *Selected*, and dropping it for one that has just moved on to it.
+     *
+     * Otherwise the form is being drawn fresh, and the stored settings are
+     * exactly the right authority.
+     *
+     * @return bool true if the column is offered.
+     */
+    protected function offer_testtype_column(): bool {
+        if ($this->is_rebuild()) {
+            $inherit = optional_param(settings_form::INHERIT_PREFIX . self::PRECHECK_FIELD, -1, PARAM_INT);
+            if ($inherit === 1) {
+                // Inherited, so what the chain says above the question rather
+                // than what the question's stored overrides still say.
+                return (int) $this->inherited_settings()->get('precheck') === constants::PRECHECK_SELECTED;
+            }
+            $submitted = optional_param(self::PRECHECK_FIELD, -1, PARAM_INT);
+            if ($submitted >= 0) {
+                return $submitted === constants::PRECHECK_SELECTED;
+            }
+        } else if ($this->is_submission()) {
+            // A select inside `repeat_elements` always submits a value, so the
+            // column having been drawn is exactly the column being present.
+            return $this->testtype_was_submitted();
+        }
+
+        return (int) $this->resolved_settings()->get('precheck') === constants::PRECHECK_SELECTED;
+    }
+
+    /**
+     * Whether this request carries a submission of this form.
+     *
+     * `is_submitted()` cannot answer while the form is being built:
+     * `_process_submission()` is what raises that flag and core calls it after
+     * `definition()`, so it is still false in every method the definition
+     * reaches. The submission marker says the same thing, read the way the
+     * rest of this form reads a submitted value.
+     *
+     * @return bool true if the form was submitted.
+     */
+    protected function is_submission(): bool {
+        return optional_param('_qf__' . $this->get_form_identifier(), '', PARAM_RAW) !== '';
+    }
+
+    /**
+     * Whether the submission carries per-test *Test type* values.
+     *
+     * @return bool true if the form that was submitted had the column.
+     */
+    protected function testtype_was_submitted(): bool {
+        return optional_param_array('testtype', [], PARAM_RAW) !== [];
     }
 
     public function get_data() {

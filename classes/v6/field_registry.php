@@ -340,7 +340,6 @@ class field_registry {
                 // questions marked twig contained no Twig at all.
                 default: 'None',
                 merge: merge_rule::AFTER_EVALUATION,
-                helpstring: 'twigcontrols_help',
             ),
             new field(
                 'templateparamsevalpertry',
@@ -349,7 +348,7 @@ class field_registry {
                 form_section::PARAMETERS,
                 default: 0,
                 merge: merge_rule::AFTER_EVALUATION,
-                helpstring: 'twigcontrols_help',
+                helpstring: 'templateparamslang_help',
             ),
             new field(
                 'supportfiles',
@@ -368,7 +367,6 @@ class field_registry {
                 field_type::BOOLEAN,
                 form_section::GRADING,
                 default: 1,
-                helpstring: 'markinggroup_help',
             ),
             new field(
                 'penaltyregime',
@@ -377,7 +375,6 @@ class field_registry {
                 form_section::GRADING,
                 default: '10, 20, ...',
                 twigable: true,
-                helpstring: 'markinggroup_help',
                 labelstring: 'penaltyregimelabel',
             ),
             new field('precheck', field_kind::INHERITED, field_type::CHOICE, form_section::GRADING, default: 0),
@@ -407,7 +404,6 @@ class field_registry {
                 field_type::CHOICE,
                 form_section::GRADING,
                 default: 'EqualityGrader',
-                helpstring: 'gradingcontrols_help',
             ),
 
             // User interface.
@@ -428,7 +424,6 @@ class field_registry {
                 merge: merge_rule::IF_SAME_UI,
                 twigable: true,
                 iscode: true,
-                helpstring: 'uiparametergroup_help',
                 rows: 6,
             ),
             new field('useace', field_kind::INHERITED, field_type::BOOLEAN, form_section::TEMPLATE, default: 1),
@@ -438,7 +433,6 @@ class field_registry {
                 field_type::INTEGER,
                 form_section::UI,
                 default: 18,
-                helpstring: 'answerbox_group_help',
             ),
             new field(
                 'attachments',
@@ -462,7 +456,6 @@ class field_registry {
                 field_type::TEXT,
                 form_section::UI,
                 default: '',
-                helpstring: 'allowedfilenames_help',
             ),
             new field(
                 'filenamesexplain',
@@ -470,7 +463,6 @@ class field_registry {
                 field_type::TEXT,
                 form_section::UI,
                 default: '',
-                helpstring: 'allowedfilenames_help',
             ),
 
             // Template and grader.
@@ -481,7 +473,6 @@ class field_registry {
                 field_type::BOOLEAN,
                 form_section::TEMPLATE,
                 default: 0,
-                helpstring: 'templatecontrols_help',
             ),
             new field('resultcolumns', field_kind::INHERITED, field_type::JSON, form_section::TEMPLATE, default: '', iscode: true, rows: 4),
             new field('testsplitterre', field_kind::INHERITED, field_type::CHAR, form_section::TEMPLATE, default: ''),
@@ -493,7 +484,6 @@ class field_registry {
                 field_type::BOOLEAN,
                 form_section::TEMPLATE,
                 default: 0,
-                helpstring: 'twigcontrols_help',
             ),
             new field('hoisttemplateparams', field_kind::INHERITED, field_type::BOOLEAN, form_section::PARAMETERS, default: 1),
 
@@ -504,7 +494,6 @@ class field_registry {
                 field_type::CHAR,
                 form_section::SANDBOX,
                 default: '',
-                helpstring: 'languages_help',
             ),
             new field(
                 'acelang',
@@ -523,7 +512,6 @@ class field_registry {
                 field_kind::INHERITED,
                 field_type::CHOICE,
                 form_section::SANDBOX,
-                helpstring: 'sandboxcontrols_help',
                 informs: false,
             ),
             new field(
@@ -532,7 +520,6 @@ class field_registry {
                 field_type::JSON,
                 form_section::SANDBOX,
                 iscode: true,
-                helpstring: 'sandboxcontrols_help',
                 rows: 3,
             ),
             new field(
@@ -541,7 +528,6 @@ class field_registry {
                 field_type::INTEGER,
                 form_section::SANDBOX,
                 labelstring: 'cputime',
-                helpstring: 'sandboxcontrols_help',
             ),
             new field(
                 'memlimitmb',
@@ -549,7 +535,6 @@ class field_registry {
                 field_type::INTEGER,
                 form_section::SANDBOX,
                 labelstring: 'memorylimit',
-                helpstring: 'sandboxcontrols_help',
             ),
 
             // Extras.

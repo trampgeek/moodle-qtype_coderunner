@@ -703,9 +703,56 @@ class behat_qtype_coderunner extends behat_base {
     }
 
     /**
+     * Chooses a precheck setting, and waits for the form it rebuilds.
+     *
+     * The third menu that reloads the form through a hidden no-submit button.
+     * *Selected* is the only precheck under which the per-test *Test type*
+     * column is offered, so changing to or from it changes every test case,
+     * and a plain `I set the field "id_precheck" to ...` races the rebuild.
+     *
+     * The field must already be overridden: `disabledIf` greys the menu while
+     * *Inherit* is ticked, so *I override the CodeRunner fields "precheck"*
+     * comes first.
+     *
+     * The wanted setting is matched on the option's label or its value, so a
+     * feature may say either *Selected* or `3`.
+     *
+     * The field is named here rather than taken from
+     * `qtype_coderunner_edit_form::PRECHECK_FIELD`, as the UI step takes its
+     * own from `settings_form`: that class lives in `edit_coderunner_form.php`
+     * rather than under `classes/`, so Moodle's autoloader does not know it and
+     * naming it kills the step with *Class not found*.
+     *
+     * @Given /^I choose the CodeRunner precheck "(?P<name_string>(?:[^"]|\\")*)"$/
+     * @throws ExpectationException
+     * @param string $name the precheck's label or value.
+     */
+    public function i_choose_the_coderunner_precheck($name) {
+        $this->execute('behat_forms::i_expand_all_fieldsets');
+
+        $select = $this->find('field', 'id_precheck');
+        $wanted = null;
+        foreach ($select->findAll('xpath', './/option') as $option) {
+            $value = $option->getAttribute('value');
+            if (trim($option->getText()) === $name || $value === $name) {
+                $wanted = $value;
+                break;
+            }
+        }
+        if ($wanted === null) {
+            throw new ExpectationException(
+                "No precheck named '{$name}' is offered by the Precheck menu",
+                $this->getSession()
+            );
+        }
+
+        $this->select_and_await_rebuild($select, $wanted, "the precheck '{$name}'");
+    }
+
+    /**
      * Selects a value in a menu that rebuilds the form, and waits for it.
      *
-     * Shared by the two menus that do this, so the waiting is written once.
+     * Shared by the menus that do this, so the waiting is written once.
      *
      * The page is marked before the change, so that the rebuild can be told
      * from the page it replaces. Mink's NodeElement holds an xpath and

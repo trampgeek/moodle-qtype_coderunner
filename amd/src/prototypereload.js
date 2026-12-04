@@ -80,6 +80,33 @@ define([], function() {
                     button.click();
                 });
             }
+        },
+
+        /**
+         * Submit the form through its no-submit reload button when an
+         * *Inherit* checkbox is ticked.
+         *
+         * Ticking it hands the field back to the prototype, so the value in
+         * force becomes the inherited one and the form may need a different
+         * shape for it. Clearing it does not: the control is already showing
+         * the inherited value, which simply becomes the author's own, so a
+         * reload would cost a round trip and redraw exactly what is there.
+         *
+         * @param {string} checkboxid the id of the Inherit checkbox.
+         * @param {string} buttonid the id of the form's no-submit reload button.
+         */
+        inheritreload: function(checkboxid, buttonid) {
+            const checkbox = document.getElementById(checkboxid);
+            const button = document.getElementById(buttonid);
+            if (!checkbox || !button) {
+                return;
+            }
+
+            checkbox.addEventListener('change', function() {
+                if (checkbox.checked) {
+                    button.click();
+                }
+            });
         }
     };
 });

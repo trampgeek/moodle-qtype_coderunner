@@ -73,3 +73,12 @@ Feature: edit_question_precheck
     And I set the ace field "sandboxparams" to "notJson"
     And I press "id_submitbutton"
     Then I should see "'Other' field (sandbox params) must be either blank or a valid JSON record"
+
+  Scenario: As a teacher, the per-test Precheck test type column follows the Precheck menu
+    When I am on the "Dummy question" "core_question > edit" page logged in as teacher1
+    Then "select#id_testtype_0" "css_element" should not exist
+    When I override the CodeRunner fields "precheck"
+    And I choose the CodeRunner precheck "Selected"
+    Then "select#id_testtype_0" "css_element" should exist
+    When I choose the CodeRunner precheck "All"
+    Then "select#id_testtype_0" "css_element" should not exist
