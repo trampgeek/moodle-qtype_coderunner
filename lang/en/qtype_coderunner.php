@@ -275,7 +275,7 @@ $string['grader_help'] = 'How the output of a run is marked.
 * *Exact match* - the output from each test case must equal the expected value exactly. Trailing white space is stripped from every line, and trailing blank lines are dropped, before the comparison.
 * *Nearly exact match* - as above, but runs of spaces and tabs are collapsed to a single space, blank lines are dropped and both strings are lower-cased.
 * *Regular expression* - the expected output is read as a regular expression, without PERL-style delimiters, and the test passes if a match is found anywhere in the output. For example, an expected value of <code>ab.*z</code> matches any output holding ‘ab’ with a ‘z’ somewhere after it. Begin and end the expression with <code>\\A</code> and <code>\\Z</code> to require it to match the whole output. Matching uses the MULTILINE and DOTALL options.
-* *Template grader* - the template tests *and* grades the answer, and the program\'s only output is a JSON record giving the result. What that record must contain differs between a per-test template and a combinator, and is set out in <a href="https://trampgeek.github.io/moodle-qtype_coderunner/#grading-with-templates">the documentation</a>.
+* *Template grader* - the template tests *and* grades the answer, and the program\'s only output is a JSON record giving the result. What that record must contain differs between a per-test template and a combinator, and is set out in <a href="https://trampgeek.github.io/moodle-qtype_coderunner/6.x/#grading-with-templates">the documentation</a>.
 
 With a combinator template grader the Result columns field has no effect: the grading program formats the result table itself.';
 $string['grading'] = 'Grading';
@@ -1218,7 +1218,7 @@ $string['stdin'] = 'Standard Input';
 $string['stdin_help'] = 'The standard input to the test, seen by the template as {{TEST.stdin}}';
 $string['student_answer'] = 'Student answer';
 $string['student_answer_ui'] = 'Student answer UI';
-$string['student_answer_ui_help'] = 'Selects the plugin that a student interacts with when constructing their answer. For example, the Ace UI gives the student a code editor rather than a raw text area. For other options see <a href="https://github.com/trampgeek/moodle-qtype_coderunner/blob/Version6/docs/index.md#user-interface-selection">the full documentation.</a>';
+$string['student_answer_ui_help'] = 'Selects the plugin that a student interacts with when constructing their answer. For example, the Ace UI gives the student a code editor rather than a raw text area. For other options see <a href="https://trampgeek.github.io/moodle-qtype_coderunner/6.x/#user-interface-selection">the full documentation.</a>';
 $string['submitbuttons'] = 'Submit buttons';
 $string['supportscripts'] = 'Support scripts';
 $string['supportscripts_desc'] = 'The <a href="{$a->link}">CodeRunner management page</a> provides links to several support scripts for managing CodeRunner questions, including a bulk tester that tests that sample answers for all questions in a given context are marked right.';
@@ -1360,12 +1360,12 @@ pass must be pure JSON.
 
 If Twig is the preprocessor language, the Twig environment contains only the variables STUDENT and
 QUIZ which respectively contain some information about the student submitting the question and
-metadata about the QUIZ itself (e.g. QUIZ.tags). See <a href="https://trampgeek.github.io/moodle-qtype_coderunner/#preprocessing-of-template-parameters">the full documentation</a> for details.
+metadata about the QUIZ itself (e.g. QUIZ.tags). See <a href="https://trampgeek.github.io/moodle-qtype_coderunner/6.x/#preprocessing-of-template-parameters">the full documentation</a> for details.
 
 If a preprocessor other than Twig is chosen, the expansion to JSON takes place on the Jobe server.
 The settings of the random number seed extant throughout the use of the question together with the
 student and quiz information are provided to the language processor as command line parameters.
-See <a href="https://trampgeek.github.io/moodle-qtype_coderunner/#preprocessing-of-template-parameters">the full documentation</a> for details.
+See <a href="https://trampgeek.github.io/moodle-qtype_coderunner/6.x/#preprocessing-of-template-parameters">the full documentation</a> for details.
 
 By default, preprocessing of the template parameters field is done only once for each question in a quiz, when
 the question is first initialised by a student. However, if <i>Evaluate per student</i> is true, the template parameters are

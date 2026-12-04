@@ -1,5 +1,22 @@
 name: Deploy Documentation
 
+# CodeRunner 5 and 6 will both be in use for years, so the documentation is
+# published as two versions by mike, each line deploying its own: `master`
+# serves /5.x/ and `Version6` serves /6.x/, with a version selector between
+# them. A help string can therefore link to the series its own release
+# documents.
+#
+# `Version6` is deliberately NOT a trigger yet. Mike owns the whole layout of
+# the gh-pages branch, and the published site is still the flat, unversioned
+# build. The first mike deploy has to be the one that establishes 5.x as the
+# default version, and that can only come from `master`, because mike publishes
+# the checkout it runs in. A deploy from `Version6` before then would replace
+# the live CodeRunner 5 site with a /6.x/ directory and no default, which is
+# exactly what must not happen while 6.0 is unreleased.
+#
+# So the order is: give `master` this same workflow and push it, which puts
+# /5.x/ up and points the root at it; check coderunner.org.nz still serves the
+# 5.x documentation; then add `Version6` to the branches below.
 on:
   push:
     branches:
@@ -21,10 +38,28 @@ jobs:
 
       - name: Install mkdocs and dependencies
         run: |
-          pip install mkdocs mkdocs-material
+          pip install mkdocs mkdocs-material mike
 
-      - name: Build documentation
-        run: mkdocs build
+      # Mike commits to gh-pages, so it needs an author.
+      - name: Configure git for mike
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
 
-      - name: Deploy to GitHub Pages
-        run: mkdocs gh-deploy --force
+      # The series this branch documents, and whether it is the version the
+      # site opens on. 5.x is the default for as long as 6.0 is unreleased.
+      - name: Choose the version this branch publishes
+        id: version
+        run: |
+          case "${GITHUB_REF_NAME}" in
+            master|main) echo 'name=5.x' >> "$GITHUB_OUTPUT"; echo 'default=true' >> "$GITHUB_OUTPUT" ;;
+            Version6)    echo 'name=6.x' >> "$GITHUB_OUTPUT"; echo 'default=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo "No documentation version is defined for ${GITHUB_REF_NAME}." >&2; exit 1 ;;
+          esac
+
+      - name: Deploy this version to GitHub Pages
+        run: mike deploy --push --update-aliases "${{ steps.version.outputs.name }}"
+
+      - name: Point the site root at the default version
+        if: steps.version.outputs.default == 'true'
+        run: mike set-default --push "${{ steps.version.outputs.name }}"
