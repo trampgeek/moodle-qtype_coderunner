@@ -488,11 +488,18 @@ class qtype_coderunner_renderer extends qtype_renderer {
         $sandboxinfo = $outcome->get_sandbox_info();
         if (isset($sandboxinfo['jobeserver'])) {
             $jobeserver = $sandboxinfo['jobeserver'];
-            $apikey = $sandboxinfo['jobeapikey'];
+            if (isset($sandboxinfo['usingdefaultkey'])) {
+                $usingdefaultkey = $sandboxinfo['usingdefaultkey'];
+            } else {
+                // Attempts graded before the key was dropped from sandboxinfo
+                // stored the key itself, so fall back to it for those.
+                $usingdefaultkey = isset($sandboxinfo['jobeapikey'])
+                    && $sandboxinfo['jobeapikey'] == constants::JOBE_HOST_DEFAULT_API_KEY;
+            }
             $iscanterbury = qtype_coderunner_sandbox::is_canterbury_server($jobeserver);
             $istesting = qtype_coderunner_sandbox::is_using_test_sandbox();
             if ($iscanterbury && !$istesting) {
-                if ($apikey == constants::JOBE_HOST_DEFAULT_API_KEY) {
+                if ($usingdefaultkey) {
                     $fb .= get_string('jobe_warning_html', 'qtype_coderunner');
                 } else {
                     $fb .= get_string('jobe_canterbury_html', 'qtype_coderunner');
@@ -758,10 +765,16 @@ class qtype_coderunner_renderer extends qtype_renderer {
 
         $text = '';
         if (!empty($question->filenamesexplain)) {
-                $text = $question->filenamesexplain;
+            // Author-supplied prose, which may legitimately contain formatting,
+            // so clean it with format_text() rather than escaping it outright.
+            $text = format_text(
+                $question->filenamesexplain,
+                FORMAT_HTML,
+                ['context' => $options->context]
+            );
         } else if (!empty($question->filenamesregex)) {
             $text = html_writer::tag('p', get_string('allowedfilenamesregex', 'qtype_coderunner')
-                    . ': ' . $question->filenamesregex);
+                    . ': ' . s($question->filenamesregex));
         }
 
         return $filesrenderer->render($fm) . html_writer::empty_tag(

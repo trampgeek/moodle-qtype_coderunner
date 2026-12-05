@@ -789,8 +789,8 @@ class bulk_tester {
         foreach ($prototypes as $prototypename => $prototype) {
             if (isset($prototype->usages)) {
                 $name = isset($prototype->name) ? " ({$prototype->category}/{$prototype->name})" : ' (global)';
-                echo $OUTPUT->heading($prototypename, 5);
-                echo $OUTPUT->heading($name, 6);
+                echo $OUTPUT->heading(s($prototypename), 5);
+                echo $OUTPUT->heading(s($name), 6);
                 echo html_writer::start_tag('ul');
                 foreach ($prototype->usages as $question) {
                     echo html_writer::tag('li', self::make_question_link($courseid, $question));
@@ -807,7 +807,7 @@ class bulk_tester {
                 foreach ($questions as $question) {
                     $links[] = self::make_question_link($courseid, $question);
                 }
-                $itemlist = html_writer::tag('em', $name) . ': ' . implode(', ', $links);
+                $itemlist = html_writer::tag('em', s($name)) . ': ' . implode(', ', $links);
                 echo html_writer::tag('li', $itemlist);
             }
             echo html_writer::end_tag('ul');

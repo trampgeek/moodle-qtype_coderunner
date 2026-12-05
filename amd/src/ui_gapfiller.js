@@ -94,7 +94,13 @@ define(['jquery'], function($) {
         } else {
             html = this.textArea.attr('data-test0');
         }
-        this.html = html.replace('<', '&lt;');
+        // Escape all HTML special characters in the source text. A string
+        // pattern in String.replace matches only the first occurrence, so
+        // all but the first '<' used to reach reload() as live markup.
+        this.html = html
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
         this.reload();
     }
 
