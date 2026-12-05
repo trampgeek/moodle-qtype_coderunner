@@ -154,8 +154,9 @@ class qtype_coderunner_jobesandbox extends qtype_coderunner_sandbox {
      *         Bad Parameter if the response was 400 Bad Parameter.
      *         If the run was actually submitted to a jobe server, the returned
      *         object also has an attribute 'sandboxinfo', which
-     *         is an associative array with the keys 'jobeserver' and 'jobeapikey'
-     *         showing which jobeserver was used and what key was used (if any).
+     *         is an associative array with the keys 'jobeserver' and 'usingdefaultkey'
+     *         showing which jobeserver was used and whether it was used with
+     *         the default API key.
      */
 
     public function execute(
@@ -292,9 +293,13 @@ class qtype_coderunner_jobesandbox extends qtype_coderunner_sandbox {
             @unlink($cookiefile);
 
             $runresult = [];
+            // The sandboxinfo array is merged into the testing outcome, which is
+            // serialised into question_attempt_step_data and so reaches backups
+            // and attempt exports. Record only whether the default key is in use,
+            // which is all the renderer needs, rather than the key itself.
             $runresult['sandboxinfo'] = [
                 'jobeserver' => $this->jobeserver,
-                'jobeapikey' => $this->apikey,
+                'usingdefaultkey' => $this->apikey === \qtype_coderunner\constants::JOBE_HOST_DEFAULT_API_KEY,
             ];
 
             $okresponse = in_array($httpcode, [200, 203]);  // Allow 203, which can result from an intevening proxy server.
