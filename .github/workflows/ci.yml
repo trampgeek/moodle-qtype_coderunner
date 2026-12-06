@@ -60,11 +60,21 @@ jobs:
           # It had been failing 34 scenarios after reruns (run 44983957416),
           # 159 of those failures reading core_form/changechecker "not ready
           # after 30 seconds", and the diagnosis of the day was a defect in the
-          # CI environment rather than in CodeRunner. It is back because the
-          # master branch's own 5.3 row has since been made to pass in this
-          # same workflow, on this same runner, which removes the environment
-          # as a sufficient explanation: whatever is left is this branch's, and
-          # the row has to be running for it to be measured.
+          # CI environment rather than in CodeRunner. It came back because the
+          # master branch's own 5.3 row had since been made to pass in this
+          # same workflow on this same runner, which removed the environment as
+          # a sufficient explanation and left the row worth measuring again.
+          #
+          # It passed on the first attempt: run 47706944956, 7 December, 118
+          # scenarios, 117 passed, 1 skipped on the first pass, with no reruns
+          # and no fail dumps -- the same result as the other three rows and as
+          # a local run against the 5.3 development site. What fixed it is not
+          # known. Nothing in that commit touched the question form or its
+          # JavaScript, so the credit belongs to the fortnight of Behat-step
+          # work before it, to a newer 5.3 weekly, or to the runner image. Do
+          # not read the changechecker history above as a live problem; read it
+          # as what a row looks like when it is failing, and as the reason the
+          # faildump upload below exists.
           - php: '8.4'
             moodle-branch: 'MOODLE_503_STABLE'
             database: 'pgsql'
