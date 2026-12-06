@@ -35,6 +35,39 @@ use qtype_coderunner\v6\field_registry;
 
 class behat_qtype_coderunner extends behat_base {
     /**
+     * The fields whose menus rebuild the whole form, and the step that sets
+     * each of them.
+     *
+     * Every one of these is wired to a no-submit button by
+     * {@see qtype_coderunner/prototypereload}, so changing it reloads the page
+     * from the server. A step that sets one has to wait for that; a form-filling
+     * table that holds one has to set it before anything else. The prototype
+     * picker is the third such menu and is not here, because it is not a row of
+     * the table: it is this step's own argument, and chosen before the table is
+     * read at all.
+     *
+     * @var array<string, string> bare field name => method on this class.
+     */
+    const REBUILD_STEPS = [
+        'precheck' => 'i_choose_the_coderunner_precheck',
+        'uiplugin' => 'i_choose_the_coderunner_ui',
+    ];
+
+    /**
+     * The field name behind a table's row label.
+     *
+     * A form-filling table names a field by its id -- `id_answerboxlines` --
+     * where the registry and this class's own steps know it as
+     * `answerboxlines`.
+     *
+     * @param string $label the row label.
+     * @return string the bare field name.
+     */
+    protected function bare_field_name(string $label): string {
+        return str_starts_with($label, 'id_') ? substr($label, 3) : $label;
+    }
+
+    /**
      * Loads the default coderunner settings file for testing.
      * It seems silly that I have to do that. Why is there not
      * a global behat configuration option apply to all features?
@@ -861,6 +894,34 @@ class behat_qtype_coderunner extends behat_base {
             $this->i_override_the_coderunner_fields(implode(',', $wanted));
         }
 
+        // A menu that rebuilds the form is set first, through the step that
+        // waits for the rebuild, for the same reason the prototype picker is
+        // chosen before the table is filled at all: the page that comes back
+        // has its sections collapsed again, and a text field inside a
+        // collapsed section is not interactable, so the next row after such a
+        // menu dies with *element not interactable*.
+        //
+        // Only the Moodle 5.0 CI row was actually hurt by it, which is why it
+        // went unnoticed for three runs: `check_stepinfo` sets `precheck` and
+        // then `answerboxlines`, and failed there on every pass from 4
+        // December while 5.1 and 5.2 passed. The fail dump shows why the
+        // 5.0 page cannot take the next field -- every section collapsed, with
+        // `mform_isexpanded_id_section_ui` posted back as 0, so `setExpanded()`
+        // honoured the shut state the browser never updated when Behat clicked
+        // *Expand all*. Which version-dependent detail spares the newer
+        // branches was not chased, because the fix is not to depend on it:
+        // nothing else in the table is typed after a rebuild.
+        $rebuilt = [];
+        foreach ($data->getRows() as $row) {
+            $bare = $this->bare_field_name(trim($row[0]));
+            if (isset(self::REBUILD_STEPS[$bare])) {
+                $rebuilt[$bare] = $row[1];
+            }
+        }
+        foreach ($rebuilt as $bare => $value) {
+            $this->{self::REBUILD_STEPS[$bare]}($value);
+        }
+
         // A code field is managed by Ace, which hides the textarea that core's
         // bulk setter types into, so those rows are set through the editor
         // instead -- the way an author sets them. Only this step's own table is
@@ -882,8 +943,12 @@ class behat_qtype_coderunner extends behat_base {
         $plainrows = [];
         $codevalues = [];
         foreach ($data->getRows() as $row) {
-            $name = trim($row[0]);
-            $bare = str_starts_with($name, 'id_') ? substr($name, 3) : $name;
+            $bare = $this->bare_field_name(trim($row[0]));
+            if (isset(self::REBUILD_STEPS[$bare])) {
+                // Already set, above, and setting it again would rebuild the
+                // form a second time and throw away the rest of the table.
+                continue;
+            }
             $iscode = field_registry::exists($bare) && field_registry::get($bare)->iscode;
             if ($iscode && $this->is_hidden_by_ui($bare)) {
                 $codevalues[$bare] = $row[1];
@@ -892,9 +957,9 @@ class behat_qtype_coderunner extends behat_base {
             }
         }
 
-        // The plain fields go first: one of them may rebuild the form through a
-        // no-submit button, which would discard anything already typed into an
-        // editor.
+        // The plain fields go first: setting one may still shuffle the form --
+        // a disabledIf can hide or reveal a control -- and anything already
+        // typed into an editor would go with it.
         if ($plainrows !== []) {
             $this->execute(
                 'behat_forms::i_set_the_following_fields_to_these_values',

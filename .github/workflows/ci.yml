@@ -55,26 +55,19 @@ jobs:
           # 11.4, and the mariadb service below is deliberately pinned to the
           # 10.11 that 5.0 to 5.2 declare as their floor, so that the oldest
           # supported MariaDB keeps being tested.
-          # MOODLE_503_STABLE is commented out rather than deleted, pending a
-          # retry nearer release. Status as of 23 November 2026, run
-          # 44983957416:
           #
-          #   5.0, 5.1, 5.2   116 scenarios, 115 passed, 1 skipped
-          #   5.3             116 -> 45 passed / 71 failed; reruns 71 -> 17/54
-          #                   and 54 -> 20/34, so 34 still failing
-          #
-          # 159 of the failures are core_form/changechecker "not ready after 30
-          # seconds". PHP_CLI_SERVER_WORKERS: 4 (below) helped materially -- the
-          # first pass went from 97 failures to 71, and reruns now recover some,
-          # so it is no longer a hard deadlock -- but did not fix it. The same
-          # code passes on 5.1 and 5.2 in CI and passes on 5.3 locally under
-          # Apache, so the author's reading on 23 November is that this is a
-          # defect in the CI environment rather than in CodeRunner, and not
-          # worth thrashing at until 6.0 is closer to release.
-          #
-          # - php: '8.4'
-          #   moodle-branch: 'MOODLE_503_STABLE'
-          #   database: 'pgsql'
+          # The 5.3 row was commented out from 23 November to 7 December 2026.
+          # It had been failing 34 scenarios after reruns (run 44983957416),
+          # 159 of those failures reading core_form/changechecker "not ready
+          # after 30 seconds", and the diagnosis of the day was a defect in the
+          # CI environment rather than in CodeRunner. It is back because the
+          # master branch's own 5.3 row has since been made to pass in this
+          # same workflow, on this same runner, which removes the environment
+          # as a sufficient explanation: whatever is left is this branch's, and
+          # the row has to be running for it to be measured.
+          - php: '8.4'
+            moodle-branch: 'MOODLE_503_STABLE'
+            database: 'pgsql'
           - php: '8.4'
             moodle-branch: 'MOODLE_502_STABLE'
             database: 'pgsql'
@@ -239,18 +232,25 @@ jobs:
 
       - name: Behat features
         if: ${{ always() }}
-        # Kept for when the 5.3 row is restored. Note what it costs: a step
-        # that fails is reported as `success`, so the job's tick means nothing
-        # and only the "N scenarios (...)" lines in the log say what happened.
-        # That masked 97 failures once already.
-        continue-on-error: ${{ matrix.moodle-branch == 'MOODLE_503_STABLE' }}
+        # A healthy row takes about 50 minutes. The ceiling is for a row that
+        # is not healthy: moodle-plugin-ci reruns the failures twice, so a bad
+        # first pass turns into hours -- the 5.3 row took 5h47m on 23 November
+        # before it was switched off. Failing the step at two hours still
+        # leaves the first pass's "N scenarios (...)" line in the log and still
+        # runs the faildump upload below, which is everything worth having.
+        timeout-minutes: 120
+        # No continue-on-error on any row, the 5.3 one included. It used to
+        # carry one, and the cost was that a step which failed was reported as
+        # `success`: the job's tick meant nothing and only the "N scenarios
+        # (...)" lines in the log said what had happened, which masked 97
+        # failures once already. A row that is worth running is worth believing.
         run: moodle-plugin-ci behat --profile chrome
 
       - name: Upload Behat faildumps
-        # Not failure(): the 5.3 row's Behat step is continue-on-error, so a
-        # failure there does not mark the job failed and failure() would skip
-        # the upload for the row the dumps are most wanted from. With
-        # if-no-files-found: ignore, a passing job costs nothing here.
+        # always(), not failure(): a rerun can recover a scenario that failed
+        # on the first pass, leaving the job green with dumps worth reading --
+        # which is how the 5.0 row's one real failure was diagnosed. With
+        # if-no-files-found: ignore, a clean job costs nothing here.
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
