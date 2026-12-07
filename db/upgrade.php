@@ -466,49 +466,29 @@ function xmldb_qtype_coderunner_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026110600) {
-        // CodeRunner 6 stores a question's prototype by id rather than by name,
-        // and the field values it overrides as a JSON document. The columns are
-        // added here and filled by the prototype manager's adhoc task: the
-        // question banks that prototype resolution has to search do not exist
-        // when this step runs, because mod_qbank is installed after question
-        // types are.
-        //
-        // Nothing is dropped. The old columns stay until a later release, so
-        // the migration can be verified against them and re-run if a fault is
-        // found later.
-        $table = new xmldb_table('question_coderunner_options');
-
-        $field = new xmldb_field('prototypeid', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'prototypeextra');
-        if (!$dbman->field_exists($table, $field)) {
-            $dbman->add_field($table, $field);
-        }
-
-        $field = new xmldb_field('overrides', XMLDB_TYPE_TEXT, null, null, null, null, null, 'prototypeid');
-        if (!$dbman->field_exists($table, $field)) {
-            $dbman->add_field($table, $field);
-        }
-
-        $index = new xmldb_index('prototypeid', XMLDB_INDEX_NOTUNIQUE, ['prototypeid']);
-        if (!$dbman->index_exists($table, $index)) {
-            $dbman->add_index($table, $index);
-        }
-
+        qtype_coderunner_prepare_for_version_6();
         upgrade_plugin_savepoint(true, 2026110600, 'qtype', 'coderunner');
     }
 
     if ($oldversion < 2026112800) {
-        // The adhoc task that installed the CodeRunner 5 prototype questions
-        // has gone, and a queued copy of it would now fail to instantiate on
-        // every cron run. They accumulate: it was queued on each upgrade
-        // whenever cron had not cleared the last one, and a development site
-        // was found with nineteen waiting, the oldest seven months old. So any
-        // that are still there are deleted rather than left to log.
-        $DB->delete_records('task_adhoc', [
-            'classname' => '\\qtype_coderunner\\task\\qtype_coderunner_setup_question_prototypes',
-        ]);
-
+        qtype_coderunner_prepare_for_version_6();
         upgrade_plugin_savepoint(true, 2026112800, 'qtype', 'coderunner');
     }
+
+    // And again, with no version test at all, because the two steps above
+    // cannot be relied on to have run. CodeRunner 5 is still maintained on its
+    // own branch and still gets its version bumped, so its numbering has
+    // overtaken the savepoints that introduced CodeRunner 6: a site upgrading
+    // from 5.10.10 (2026120500) arrives here with $oldversion already past
+    // both, and skips them. The symptom is one failing cron run -- a queued
+    // copy of the deleted setup task that can no longer be instantiated, which
+    // on some Moodle versions is thrown rather than logged and so stops every
+    // adhoc task on the site, the prototype migration included -- and, behind
+    // it, a question_coderunner_options table with no prototypeid or overrides
+    // column. The work is idempotent and costs two field_exists() calls and a
+    // delete, so it is simply done unconditionally rather than gated on a
+    // number that a maintenance release can overtake again.
+    qtype_coderunner_prepare_for_version_6();
 
     // The CodeRunner 5 prototype *questions* used to be installed here, by
     // update_question_types(), on every upgrade. They are gone: a prototype is
@@ -520,4 +500,52 @@ function xmldb_qtype_coderunner_upgrade($oldversion) {
     // search do not exist during an upgrade anyway.
 
     return true;
+}
+
+/**
+ * Bring the database to the state CodeRunner 6 needs, whatever it is in now.
+ *
+ * Idempotent, and safe to call more than once in one upgrade: every change is
+ * guarded by its own existence test. Two things are done.
+ *
+ * The prototypeid and overrides columns are added. CodeRunner 6 stores a
+ * question's prototype by id rather than by name, and the field values it
+ * overrides as a JSON document. The columns are only added here, not filled:
+ * the question banks that prototype resolution has to search do not exist
+ * during an upgrade, because mod_qbank is installed after question types are,
+ * so the prototype manager's adhoc task fills them. Nothing is dropped -- the
+ * CodeRunner 5 columns stay until a later release, so the migration can be
+ * verified against them and re-run if a fault is found later.
+ *
+ * Then any queued copy of the adhoc task that installed the CodeRunner 5
+ * prototype questions is deleted. The task class has gone, so a queued copy
+ * fails to instantiate on every cron run, and they accumulate: it was queued
+ * on each upgrade whenever cron had not cleared the last one, and a
+ * development site was found with nineteen waiting, the oldest seven months
+ * old.
+ */
+function qtype_coderunner_prepare_for_version_6(): void {
+    global $DB;
+
+    $dbman = $DB->get_manager();
+    $table = new xmldb_table('question_coderunner_options');
+
+    $field = new xmldb_field('prototypeid', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'prototypeextra');
+    if (!$dbman->field_exists($table, $field)) {
+        $dbman->add_field($table, $field);
+    }
+
+    $field = new xmldb_field('overrides', XMLDB_TYPE_TEXT, null, null, null, null, null, 'prototypeid');
+    if (!$dbman->field_exists($table, $field)) {
+        $dbman->add_field($table, $field);
+    }
+
+    $index = new xmldb_index('prototypeid', XMLDB_INDEX_NOTUNIQUE, ['prototypeid']);
+    if (!$dbman->index_exists($table, $index)) {
+        $dbman->add_index($table, $index);
+    }
+
+    $DB->delete_records('task_adhoc', [
+        'classname' => '\\qtype_coderunner\\task\\qtype_coderunner_setup_question_prototypes',
+    ]);
 }
