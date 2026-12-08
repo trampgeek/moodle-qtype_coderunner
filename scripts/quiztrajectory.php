@@ -526,6 +526,22 @@ if ($mode === 'trajectory' && !$courseid) {
     throw new \moodle_exception('accessdenied', 'admin');
 }
 
+// A quiz id must belong to the authorised course. Table mode took it on trust
+// and handed it straight to get_quiz_questions() and get_cmid_for_quiz(), so an
+// authorised courseid paired with any other course's quizid rendered that
+// quiz's name, slot structure and maximum marks. Trajectory mode has always
+// checked, a few lines below, but against the quiz menu; the quiz's own course
+// column is the better test, because get_course_quizzes() filters on
+// cm.visible = 1 and a hidden quiz is still one its teacher may report on. A
+// quiz that does not exist is refused the same way as one belonging elsewhere,
+// so the error says nothing about which.
+if ($quizid) {
+    $quizcourse = (int)$DB->get_field('quiz', 'course', ['id' => $quizid]);
+    if (!$quizcourse || $quizcourse !== $courseid) {
+        throw new \moodle_exception('accessdenied', 'admin');
+    }
+}
+
 $quizzes    = $courseid ? get_course_quizzes($courseid) : [];
 $questions  = ($quizid) ? get_quiz_questions($quizid) : [];
 $students   = $courseid ? get_enrolled_students($courseid) : [];
