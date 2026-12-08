@@ -140,6 +140,7 @@ $repeatrandomonly = optional_param('repeatrandomonly', 1, PARAM_INT);
 $nruns = optional_param('nruns', 1, PARAM_INT);
 $clearcachefirst = optional_param('clearcachefirst', 0, PARAM_INT);
 $usecache = optional_param('usecache', 1, PARAM_INT);
+$usedrafts = optional_param('usedrafts', 0, PARAM_INT);
 $questionids = optional_param('questionids', '', PARAM_RAW);
 
 // Determine mode:
@@ -184,6 +185,17 @@ if ($istestallmode) {
     $usecachevalue = $usecache ? "true" : "false";
     echo html_writer::tag('p', '<b>jobe_host:</b> ' . $jobehost);
     echo html_writer::tag('p', "<b>$usecachelabel</b> $usecachevalue");
+    if ($usedrafts) {
+        // Said on the results page as well as on the form, because a result
+        // read later is meaningless without it: these are the marks the
+        // questions would get if every outstanding draft were published, not
+        // the marks they get now.
+        echo html_writer::tag(
+            'p',
+            get_string('bulktestusedraftsnotice', 'qtype_coderunner'),
+            ['class' => 'alert alert-info']
+        );
+    }
     echo html_writer::tag('p', get_string('bulktestallcachenotclearedmessage', 'qtype_coderunner'));
     echo html_writer::tag('p', "Use link below to open Moodle cache admin page so you can purge the whole coderunner_grading_cache.");
     if (has_capability('moodle/site:config', context_system::instance())) {
@@ -213,7 +225,8 @@ if ($istestallmode) {
                 repeatrandomonly: $repeatrandomonly,
                 nruns: $nruns,
                 clearcachefirst: $clearcachefirst,
-                usecache: $usecache
+                usecache: $usecache,
+                usedrafts: $usedrafts
             );
             echo $OUTPUT->heading(get_string('bulktesttitle', 'qtype_coderunner', $testcontext->get_context_name()));
             echo html_writer::tag('p', html_writer::link(
@@ -267,6 +280,9 @@ if ($istestallmode) {
     $usecachelabel = get_string('bulktestusecachelabel', 'qtype_coderunner');
     $usecacheexplanation = get_string('bulktestusecacheexplanation', 'qtype_coderunner');
 
+    $usedraftslabel = get_string('bulktestusedraftslabel', 'qtype_coderunner');
+    $usedraftsexplanation = get_string('bulktestusedraftsexplanation', 'qtype_coderunner');
+
     // Display.
     echo $OUTPUT->header();
 
@@ -303,6 +319,12 @@ if ($istestallmode) {
             <input type="checkbox" id="usecache" checked>
         </div>
         <span>$usecacheexplanation</span>
+        <div style="grid-column: span 3; border-bottom: 1px solid rgb(10, 16, 74);"> </div>
+        <label for="usedrafts">$usedraftslabel</label>
+        <div>
+            <input type="checkbox" id="usedrafts">
+        </div>
+        <span>$usedraftsexplanation</span>
         <div style="grid-column: span 3; border-bottom: 1px solid rgb(10, 16, 74);"> </div>
     </div>
 </div>
@@ -394,6 +416,7 @@ document.addEventListener("DOMContentLoaded", function(event) {
             var repeatrandomonly = document.getElementById('repeatrandomonly').checked ? 1 : 0;
             var clearcachefirst = document.getElementById('clearcachefirst').checked ? 1 : 0;
             var usecache = document.getElementById('usecache').checked ? 1 : 0;
+            var usedrafts = document.getElementById('usedrafts').checked ? 1 : 0;
 
             // Build URL parameters
             var params = new URLSearchParams();
@@ -408,6 +431,7 @@ document.addEventListener("DOMContentLoaded", function(event) {
             params.append('repeatrandomonly', repeatrandomonly);
             params.append('clearcachefirst', clearcachefirst);
             params.append('usecache', usecache);
+            params.append('usedrafts', usedrafts);
 
             // Construct and navigate to URL
             var url = M.cfg.wwwroot + '/question/type/coderunner/scripts/bulktest.php?' + params.toString();
@@ -428,6 +452,7 @@ document.addEventListener("DOMContentLoaded", function(event) {
             var repeatrandomonly = document.getElementById('repeatrandomonly').checked ? 1 : 0;
             var clearcachefirst = document.getElementById('clearcachefirst').checked ? 1 : 0;
             var usecache = document.getElementById('usecache').checked ? 1 : 0;
+            var usedrafts = document.getElementById('usedrafts').checked ? 1 : 0;
 
             // Build URL parameters
             var params = new URLSearchParams();
@@ -442,6 +467,7 @@ document.addEventListener("DOMContentLoaded", function(event) {
             params.append('repeatrandomonly', repeatrandomonly);
             params.append('clearcachefirst', clearcachefirst);
             params.append('usecache', usecache);
+            params.append('usedrafts', usedrafts);
 
             // Construct and navigate to URL (contextid=0 triggers test-all mode)
             var url = M.cfg.wwwroot + '/question/type/coderunner/scripts/bulktest.php?' + params.toString();
@@ -489,7 +515,8 @@ SCRIPT_END;
         $repeatrandomonly,
         $nruns,
         $clearcachefirst,
-        $usecache
+        $usecache,
+        $usedrafts
     );
 
     // Was: Release the session, so the user can do other things while this runs.
@@ -506,6 +533,13 @@ SCRIPT_END;
     $usecachevalue = $usecache ? "true" : "false";
     echo html_writer::tag('p', '<b>jobe_host:</b> ' . $jobehost);
     echo html_writer::tag('p', "<b>$usecachelabel</b> $usecachevalue");
+    if ($usedrafts) {
+        echo html_writer::tag(
+            'p',
+            get_string('bulktestusedraftsnotice', 'qtype_coderunner'),
+            ['class' => 'alert alert-info']
+        );
+    }
 
     // Release the session, so the user can do other things while this runs.
     \core\session\manager::write_close();

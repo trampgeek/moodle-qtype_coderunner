@@ -62,6 +62,12 @@ class bulk_tester {
     /** @var int Whether or not to use the grading cache (assuming it's turned on in Coderunner settings) Default: 1 . */
     public $usecache;
 
+    /**
+     * @var array Unpublished prototype drafts to resolve against, keyed by
+     * prototype id. Empty unless the run was asked to use drafts.
+     */
+    public $draftversions;
+
     /** @var int The number of questions that passed tests. */
     public $numpasses;
 
@@ -102,6 +108,9 @@ class bulk_tester {
      *            Default is 0.
      * @param int $usecache Set to 0 to not use the grading cache when testing. Helpful for multiple runs of fixed, non-randomised,
      *            questions. Default is 1.
+     * @param int $usedrafts Set to 1 to resolve each question against the unpublished draft of any prototype that has one,
+     *            which answers "if I published what I am working on, would these questions still pass?". Nothing is written and
+     *            no other reader of a question is affected. Default is 0, which tests what students actually see.
      */
     public function __construct(
         $context = null,
@@ -110,7 +119,8 @@ class bulk_tester {
         $repeatrandomonly = 1,
         $nruns = 1,
         $clearcachefirst = 0,
-        $usecache = 0
+        $usecache = 0,
+        $usedrafts = 0
     ) {
         if ($context === null) {
             $site = get_site(); // Get front page course.
@@ -123,6 +133,12 @@ class bulk_tester {
         $this->nruns = $nruns;
         $this->clearcachefirst = $clearcachefirst;
         $this->usecache = (bool) $usecache;
+        // Fetched once for the run rather than per question: a question
+        // inherits along a chain whose ancestors may be drafted too, so the map
+        // is the whole site's drafts and the same for every question tested.
+        $this->draftversions = $usedrafts
+            ? (new \local_coderunner_manager\prototype_repository())->drafts_by_prototype()
+            : [];
         $this->numpasses = 0;
         $this->numfails = 0;
         $this->failedquestionids = [];
@@ -628,6 +644,15 @@ class bulk_tester {
     private function load_and_test_question($questionid) {
         try {
             $question = question_bank::load_question($questionid);
+            if ($this->draftversions) {
+                // Re-resolved after loading, never during it: resolution
+                // normally happens inside get_question_options(), whose result
+                // core caches in `core/questiondata`, so resolving a draft
+                // there would hand it to every other reader of the question.
+                // make_question() builds a fresh object per call, so this one
+                // is ours to rewrite.
+                $question->qtype->resolve_settings_in_place($question, $this->draftversions);
+            }
             if (empty(trim($question->answer ?? ''))) {
                 $message = get_string('nosampleanswer', 'qtype_coderunner');
                 $status = self::MISSINGANSWER;
