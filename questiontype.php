@@ -854,9 +854,18 @@ class qtype_coderunner extends question_type {
      * better than every caller knowing it.
      *
      * @param object $question a question carrying its own option values.
+     * @param array $versionoverrides a prototype version to read in place of a
+     *      prototype's current one, keyed by prototype id. Re-resolving a
+     *      question that is already loaded is the only safe way to see it
+     *      against an unpublished draft: resolution normally happens inside
+     *      get_question_options(), whose result core caches in
+     *      `core/questiondata`, so resolving a draft there would hand it to
+     *      every other reader. Passed through to
+     *      prototype_repository::chain_for(), which is where the choice of
+     *      version is actually made.
      */
-    public function resolve_settings_in_place($question) {
-        $this->resolve_inherited_fields($question);
+    public function resolve_settings_in_place($question, array $versionoverrides = []) {
+        $this->resolve_inherited_fields($question, $versionoverrides);
     }
 
     /**
@@ -888,8 +897,12 @@ class qtype_coderunner extends question_type {
      * path, not two).
      *
      * @param object $options the question's options, modified in place.
+     * @param array $versionoverrides a prototype version to read in place of a
+     *      prototype's current one, keyed by prototype id; see
+     *      resolve_settings_in_place(). Empty on the run-time path, which must
+     *      only ever see published versions.
      */
-    protected function resolve_inherited_fields($options) {
+    protected function resolve_inherited_fields($options, array $versionoverrides = []) {
         $options->customise = false;
 
         if (empty($options->prototypeid)) {
@@ -906,7 +919,8 @@ class qtype_coderunner extends question_type {
                 new \qtype_coderunner\v6\override_set(
                     json_decode($options->overrides ?? '{}', true) ?: [],
                     self::QUESTION_LAYER
-                )
+                ),
+                $versionoverrides
             );
             $settings = $chain->resolve();
         } catch (\Exception $e) {
