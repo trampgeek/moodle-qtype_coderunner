@@ -178,6 +178,35 @@ function get_report_students($courseid, $quizid, &$notenrolled) {
     return $students;
 }
 
+// Helper: how many log events the analysis has to work with.
+//
+// Every time this script reports comes from logstore_standard_log, through
+// build_gap_intervals(): the events locate a student's first activity and their
+// idle gaps, and without them analyse_student() returns null and the student's
+// whole row is blank. A course restored from a backup brings quiz_attempts and
+// question_attempt_steps but not the site log, which is how a quiz holding 6404
+// graded steps can report nothing whatever.
+//
+// The count has to be scoped to the students being reported. Asking whether the
+// course or the quiz has any log data at all does not work: the restored course
+// this was written for still had 495 rows against the course and 10 against the
+// quiz, every one of them a teacher's own browsing, while its 160 attempters had
+// none between them.
+function count_student_log_events($userids, $cmid) {
+    global $DB;
+
+    if (!$userids) {
+        return 0;
+    }
+    $modcontext = context_module::instance($cmid);
+    [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'u');
+    return $DB->count_records_select(
+        'logstore_standard_log',
+        "contextid = :ctxid AND userid $insql",
+        array_merge(['ctxid' => $modcontext->id], $params)
+    );
+}
+
 // Helper: return the highest attempt number taken by any student in a quiz.
 function get_quiz_max_attempts($quizid) {
     global $DB;
@@ -830,7 +859,16 @@ HTML;
 // what this script did from the day the export was added. Only the
 // presentation needs the page, so only the presentation follows the header.
 $csvdownload = optional_param('csvdownload', 0, PARAM_INT);
-if ($courseid && $quizid && $quizcmid && !empty($questions)) {
+$canreport   = $courseid && $quizid && $quizcmid && !empty($questions);
+$haslogs     = true;
+if ($canreport) {
+    // Nothing is analysed, and nothing is offered for download, when the log
+    // events every time is derived from are absent. The report would be a page
+    // of dashes, which reads as "these students did nothing" rather than as
+    // "this site cannot tell". The page says so instead, below.
+    $haslogs = count_student_log_events(array_keys($students), $quizcmid) > 0;
+}
+if ($canreport && $haslogs) {
     $nquestions = count($questions);
     $slotlabels = [];
     foreach ($questions as $q) {
@@ -1015,6 +1053,20 @@ if ($courseid && $quizid && $quizcmid) {
 
     if (empty($questions)) {
         echo $OUTPUT->notification('No questions found in this quiz.', 'notifymessage');
+        echo $OUTPUT->footer();
+        exit;
+    }
+
+    if (!$haslogs) {
+        echo $OUTPUT->notification(
+            'This quiz has no log events for any of the ' . count($students) .
+            ' students being reported, so no times can be computed for it. Every time ' .
+            'this report shows is derived from the activity log, not from the attempt ' .
+            'data: the marks and answers can be entirely present, as they are here, and ' .
+            'still yield nothing. A course restored from a backup is the usual reason, ' .
+            'because a backup does not carry the site log.',
+            'notifyproblem'
+        );
         echo $OUTPUT->footer();
         exit;
     }
