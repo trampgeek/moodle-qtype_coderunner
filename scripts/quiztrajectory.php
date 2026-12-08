@@ -133,6 +133,51 @@ function get_enrolled_students($courseid) {
     return $DB->get_records_sql($sql, ['ctxlevel' => CONTEXT_COURSE, 'courseid' => $courseid]);
 }
 
+// Helper: everyone who has attempted a quiz, enrolled in its course or not.
+//
+// A restored course commonly arrives with its attempts but without the
+// enrolments or role assignments that produced them, so the roll above can be
+// a tiny fraction of the people who sat the quiz -- one of 160, in the course
+// this was written for. It is the same distinction Moodle's own quiz report
+// draws between "enrolled users who have attempted" and "all users who have
+// attempted". Safe to use only because the caller has already established that
+// the quiz belongs to a course they are authorised for.
+function get_attempting_users($quizid) {
+    global $DB;
+    $sql = "SELECT DISTINCT u.id, u.firstname, u.lastname
+              FROM {user} u
+              JOIN {quiz_attempts} qa ON qa.userid = u.id
+             WHERE qa.quiz = :quizid
+               AND u.deleted = 0
+          ORDER BY u.lastname ASC, u.firstname ASC";
+    return $DB->get_records_sql($sql, ['quizid' => $quizid]);
+}
+
+// Helper: the roll the report covers -- enrolled students, plus anyone else
+// with an attempt. Keeping the enrolled students who never attempted is what
+// preserves the report's ability to say who did not sit the quiz; adding the
+// rest is what makes it usable on a restored course. $notenrolled is filled
+// with the ids that came from attempts alone, so the table can mark them.
+function get_report_students($courseid, $quizid, &$notenrolled) {
+    $students    = $courseid ? get_enrolled_students($courseid) : [];
+    $notenrolled = [];
+    if (!$quizid) {
+        return $students;
+    }
+    foreach (get_attempting_users($quizid) as $uid => $user) {
+        if (!isset($students[$uid])) {
+            $students[$uid]       = $user;
+            $notenrolled[$uid]    = true;
+        }
+    }
+    // Both queries sort, but merging two sorted lists does not.
+    uasort($students, function ($a, $b) {
+        return strcasecmp($a->lastname, $b->lastname)
+            ?: strcasecmp($a->firstname, $b->firstname);
+    });
+    return $students;
+}
+
 // Helper: return the highest attempt number taken by any student in a quiz.
 function get_quiz_max_attempts($quizid) {
     global $DB;
@@ -544,7 +589,7 @@ if ($quizid) {
 
 $quizzes    = $courseid ? get_course_quizzes($courseid) : [];
 $questions  = ($quizid) ? get_quiz_questions($quizid) : [];
-$students   = $courseid ? get_enrolled_students($courseid) : [];
+$students   = get_report_students($courseid, $quizid, $notenrolled);
 $quizcmid   = $quizid ? get_cmid_for_quiz($quizid) : 0;
 
 // Trajectory mode.
@@ -1039,6 +1084,9 @@ if ($courseid && $quizid && $quizcmid) {
         $name = s($student->lastname . ', ' . $student->firstname);
         $trajurl = new moodle_url($trajbase, ['studentid' => $uid]);
         $namelink = html_writer::link($trajurl, $name) . html_writer::tag('small', $attemptstr);
+        if (isset($notenrolled[$uid])) {
+            $namelink .= html_writer::tag('abbr', '*', ['title' => 'Not enrolled in this course']);
+        }
 
         $row   = [$namelink];
         $total = 0.0;
@@ -1101,6 +1149,16 @@ if ($courseid && $quizid && $quizcmid) {
         'Times are cumulative active minutes spent on each question. ' .
         'Click a student\'s name to view their mark trajectory.'
     );
+    if ($notenrolled) {
+        echo html_writer::tag(
+            'p',
+            '* ' . count($notenrolled) . ' of these ' . count($students) .
+            ' students have an attempt at this quiz but are not enrolled in the course, ' .
+            'which is usual for a course restored without its enrolments. ' .
+            'The CSV export does not distinguish them.',
+            ['class' => 'text-muted']
+        );
+    }
     echo html_writer::table($table);
 }
 
