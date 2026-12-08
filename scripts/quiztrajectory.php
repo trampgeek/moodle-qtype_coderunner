@@ -761,7 +761,99 @@ HTML;
     exit;
 }
 
-// Table mode.
+// Table mode. The analysis runs before anything is echoed, because the CSV
+// export below sends HTTP headers of its own and has to be able to take over
+// the whole response. Echoing first -- the page header included -- commits
+// Moodle to an HTML page, header() is then ignored, and the CSV lands in the
+// middle of the markup with its newlines collapsed by the browser, which is
+// what this script did from the day the export was added. Only the
+// presentation needs the page, so only the presentation follows the header.
+$csvdownload = optional_param('csvdownload', 0, PARAM_INT);
+if ($courseid && $quizid && $quizcmid && !empty($questions)) {
+    $nquestions = count($questions);
+    $slotlabels = [];
+    foreach ($questions as $q) {
+        $slotlabels[] = 'Q' . $q->qnum;
+    }
+
+    // Analyse each student.
+    $alldata   = [];  // User ID => result object (or null).
+    $colsums   = array_fill(0, $nquestions, 0.0);
+    $colcounts = array_fill(0, $nquestions, 0);
+
+    foreach ($students as $uid => $student) {
+        $attempt = get_student_attempt($uid, $quizid, $attemptnum);
+        $data = $attempt
+            ? analyse_student($uid, $quizid, $quizcmid, $questions, $attempt, $gapseconds)
+            : null;
+        $alldata[$uid] = $data;
+        if ($data) {
+            $i = 0;
+            foreach ($questions as $q) {
+                $obj = $data->questions[$q->slot];
+                if ($obj->time_on_q !== null) {
+                    $colsums[$i]   += $obj->time_on_q / 60;
+                    $colcounts[$i] += 1;
+                }
+                $i++;
+            }
+        }
+    }
+
+    // CSV export — build and offer download if requested.
+    if ($csvdownload) {
+        $quizobj = $DB->get_record('quiz', ['id' => $quizid], 'name', MUST_EXIST);
+        $filename = 'quiz_times_' . clean_filename($quizobj->name) . '_' . date('Ymd') . '.csv';
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Cache-Control: no-cache, no-store');
+        $out = fopen('php://output', 'w');
+        fputcsv($out, array_merge(['Student'], $slotlabels, ['Total (min)']));
+        foreach ($students as $uid => $student) {
+            $data = $alldata[$uid];
+            $row  = [$student->lastname . ', ' . $student->firstname];
+            $total = 0.0;
+            $hastotal = false;
+            foreach ($questions as $q) {
+                if (!$data) {
+                    $row[] = '';
+                    continue;
+                }
+                $obj = $data->questions[$q->slot];
+                if ($obj->time_on_q !== null) {
+                    $mins = $obj->time_on_q / 60;
+                    $row[] = number_format($mins, 1);
+                    $total += $mins;
+                    $hastotal = true;
+                } else {
+                    $row[] = '';
+                }
+            }
+            $row[] = $hastotal ? number_format($total, 1) : '';
+            fputcsv($out, $row);
+        }
+        // Average row.
+        $avgrow = ['Average'];
+        $grandtotal = 0.0;
+        $grandcount = 0;
+        foreach ($colsums as $i => $sum) {
+            if ($colcounts[$i] > 0) {
+                $avg = $sum / $colcounts[$i];
+                $avgrow[] = number_format($avg, 1);
+                $grandtotal += $avg;
+                $grandcount++;
+            } else {
+                $avgrow[] = '';
+            }
+        }
+        $avgrow[] = $grandcount > 0 ? number_format($grandtotal, 1) : '';
+        fputcsv($out, $avgrow);
+        fclose($out);
+        exit;
+    }
+}
+
+// HTML output.
 echo $OUTPUT->header();
 echo html_writer::tag('h2', 'Quiz mark trajectories &amp; per-question times');
 
@@ -864,36 +956,6 @@ if ($courseid && $quizid && $quizcmid) {
         echo $OUTPUT->notification('No questions found in this quiz.', 'notifymessage');
         echo $OUTPUT->footer();
         exit;
-    }
-
-    $nquestions = count($questions);
-    $slotlabels = [];
-    foreach ($questions as $q) {
-        $slotlabels[] = 'Q' . $q->qnum;
-    }
-
-    // Analyse each student.
-    $alldata   = [];  // User ID => result object (or null).
-    $colsums   = array_fill(0, $nquestions, 0.0);
-    $colcounts = array_fill(0, $nquestions, 0);
-
-    foreach ($students as $uid => $student) {
-        $attempt = get_student_attempt($uid, $quizid, $attemptnum);
-        $data = $attempt
-            ? analyse_student($uid, $quizid, $quizcmid, $questions, $attempt, $gapseconds)
-            : null;
-        $alldata[$uid] = $data;
-        if ($data) {
-            $i = 0;
-            foreach ($questions as $q) {
-                $obj = $data->questions[$q->slot];
-                if ($obj->time_on_q !== null) {
-                    $colsums[$i]   += $obj->time_on_q / 60;
-                    $colcounts[$i] += 1;
-                }
-                $i++;
-            }
-        }
     }
 
     // Attempt counts per student (for display in the name column).
@@ -1004,59 +1066,6 @@ if ($courseid && $quizid && $quizcmid) {
         $grandcount > 0 ? number_format($grandtotal, 1) : '&mdash;'
     );
     $table->data[] = $avgrow;
-
-    // CSV export — build and offer download if requested.
-    $csvdownload = optional_param('csvdownload', 0, PARAM_INT);
-    if ($csvdownload) {
-        $quizobj = $DB->get_record('quiz', ['id' => $quizid], 'name', MUST_EXIST);
-        $filename = 'quiz_times_' . clean_filename($quizobj->name) . '_' . date('Ymd') . '.csv';
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Cache-Control: no-cache, no-store');
-        $out = fopen('php://output', 'w');
-        fputcsv($out, array_merge(['Student'], $slotlabels, ['Total (min)']));
-        foreach ($students as $uid => $student) {
-            $data = $alldata[$uid];
-            $row  = [$student->lastname . ', ' . $student->firstname];
-            $total = 0.0;
-            $hastotal = false;
-            foreach ($questions as $q) {
-                if (!$data) {
-                    $row[] = '';
-                    continue;
-                }
-                $obj = $data->questions[$q->slot];
-                if ($obj->time_on_q !== null) {
-                    $mins = $obj->time_on_q / 60;
-                    $row[] = number_format($mins, 1);
-                    $total += $mins;
-                    $hastotal = true;
-                } else {
-                    $row[] = '';
-                }
-            }
-            $row[] = $hastotal ? number_format($total, 1) : '';
-            fputcsv($out, $row);
-        }
-        // Average row.
-        $avgrow = ['Average'];
-        $grandtotal = 0.0;
-        $grandcount = 0;
-        foreach ($colsums as $i => $sum) {
-            if ($colcounts[$i] > 0) {
-                $avg = $sum / $colcounts[$i];
-                $avgrow[] = number_format($avg, 1);
-                $grandtotal += $avg;
-                $grandcount++;
-            } else {
-                $avgrow[] = '';
-            }
-        }
-        $avgrow[] = $grandcount > 0 ? number_format($grandtotal, 1) : '';
-        fputcsv($out, $avgrow);
-        fclose($out);
-        exit;
-    }
 
     // CSV download link.
     $csvurl = new moodle_url('/question/type/coderunner/scripts/quiztrajectory.php', [
