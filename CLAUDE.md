@@ -36,6 +36,20 @@ What changed, and what most of the new code is about:
 - **The author form is built from the registry** by `classes/v6/settings_form.php`, which the
   manager's prototype editor uses as well, so a question and a prototype are edited by the same
   component. Each inheritable field renders as its value beside an *Inherit* checkbox, in a group.
+- **A CodeRunner 6 database migration is idempotent and unconditional, never gated on an upgrade
+  savepoint.** `if ($oldversion < N)` assumes one linear version history, and this branch does not
+  have one: CodeRunner 5 is still maintained on `master` and still issues date-stamped version
+  numbers from the same pool, so a site upgrading from 5.x can arrive with `$oldversion` already
+  past a CodeRunner 6 savepoint and skip it — silently, because Moodle then records a successful
+  upgrade. That is what `qtype_coderunner_prepare_for_version_6()` in `db/upgrade.php` exists to
+  avoid, and what any further schema change here should follow: guard each change with its own
+  existence test and call it outside every version test.
+
+  Two things follow. Unconditional is safe **only** because the body is idempotent — the fault that
+  queued nineteen copies of a setup task on one site was an unconditional call whose body was not.
+  And `version.php` should stay above `master`'s number, or Moodle refuses the upgrade as a
+  downgrade; that failure is loud and costs one bump, so it is a release-time check rather than
+  something to automate. All of this retires when 5.x stops getting releases.
 
 ## Architecture
 
