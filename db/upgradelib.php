@@ -71,7 +71,13 @@ function update_question_types() {
         // (b) we need to call question_bank_helper::get_default_open_instance_system_type
         // which cannot be used during install/upgrade.
         $task = new qtype_coderunner\task\qtype_coderunner_setup_question_prototypes();
-        core\task\manager::queue_adhoc_task($task);
+        // Pass $checkforexisting, because update_question_types() is called
+        // outside every version guard at the end of db/upgrade.php, and so runs
+        // on each upgrade. Without it each one queued another copy whatever was
+        // already pending, and a site whose cron is not draining adhoc tasks
+        // collects them indefinitely: the development site was found with
+        // nineteen, the oldest seven months old.
+        core\task\manager::queue_adhoc_task($task, true);
         return true;
     } else {
         // In Moodle 4.5 or earlier, we can execute the update immediately.
