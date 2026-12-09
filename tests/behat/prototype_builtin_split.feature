@@ -11,15 +11,14 @@ Feature: Edit a built-in question type and still get CodeRunner's updates
   # to a child-of-nothing that keeps the built-in's uuid, which is how
   # install_builtins() finds what to update.
   #
-  # One thing this feature cannot cover, and it is a finding rather than a gap.
-  # edit.php's comment says everyone but an administrator should see a built-in
-  # read-only, "which they need: choosing a prototype means seeing what it
-  # sets". They cannot: the throw a few lines above refuses any non-administrator
-  # a site-scoped prototype outright, and every built-in is site-scoped, so the
-  # builtinreadonly string is dead. Either the throw should allow viewing and
-  # refuse only saving, or the string and the $isbuiltin half of $readonly should
-  # go. Awaiting a decision; a scenario cannot assert it either way, because
-  # Behat fails any step that lands on a Moodle exception page.
+  # The first scenario was unassertable until 9 December: edit.php refused any
+  # non-administrator a site-scoped prototype outright, and every built-in is
+  # site-scoped, so the builtinreadonly notice could never render. Design section
+  # 8 said "Site-level prototypes stay with site administrators" and section 9
+  # said the opposite -- that the editor shows a non-admin every field of a site
+  # prototype, which its export rule relies on. Section 9 won; the throw is gone,
+  # $readonly covers any site prototype a non-administrator opens, and the notice
+  # is reachable, which this scenario is here to keep true.
   #
   # split_builtin_test.php pins the mechanism in seven tests, the uuid and the
   # later-release case among them. What is here is the journey: that the split
@@ -29,13 +28,26 @@ Feature: Edit a built-in question type and still get CodeRunner's updates
 
   Background:
     Given the CodeRunner test configuration file is loaded
-    # No non-administrator here any more. Two guards, not one, keep them out of
-    # a built-in's editor: edit.php requires qtype/coderunner:management in the
-    # prototype's own context -- the site course, for every built-in -- and then
-    # throws siteprototypesareadminonly for any site-scoped prototype unless the
-    # viewer is a site administrator. So there is no user who can reach the page
-    # and be shown it read-only, and the builtinreadonly notice is unreachable;
-    # see the note in this feature's header.
+    And the following "users" exist:
+      | username | firstname | lastname | email            |
+      | teacher1 | Teacher   | 1        | teacher1@asd.com |
+    And the following "courses" exist:
+      | fullname | shortname | category |
+      | Course 1 | C1        | 0        |
+    And the following "course enrolments" exist:
+      | user     | course | role           |
+      | teacher1 | C1     | editingteacher |
+
+  # A teacher may read a built-in but not change it. Reached from their own
+  # course's library rather than by a direct address, because the link carries
+  # the course the capability is tested in -- a built-in's own scope is the site,
+  # where a teacher holds nothing.
+  Scenario: A teacher can read a built-in but not change it
+    When I am on the "C1" "qtype_coderunner > prototype library" page logged in as teacher1
+    And I click on "java_class" "link"
+    Then I should see "This is a built-in prototype, shown read-only"
+    And I should see "A site administrator can edit it from the site prototypes page"
+    And "Save as new version" "button" should not exist
 
   # The split itself. Only a site administrator, and only from the site
   # prototypes page: edit.php allows it when is_siteadmin() and the page is at
