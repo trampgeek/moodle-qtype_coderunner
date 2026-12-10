@@ -231,8 +231,8 @@ is much smaller than the number the sweep reports.
 questions asking for `python3_pylint_prog` that wanted `c_function`. The author's route is a shim
 -- create a prototype of the silly name whose parent is the right one, which the sweep then
 adopts for every question of that name -- followed by the reparenting tool of item 25 below to
-move those questions onto the real prototype and leave the shim deletable. That tool is still to
-be built.
+move those questions onto the real prototype and leave the shim deletable. **That tool is built**;
+see decision 39.
 
 ## 1. The *to check* items, resolved
 
@@ -2486,6 +2486,10 @@ Open:
 
 25. **A reparenting tool, to move every question from one prototype to another.** The advice to build a site prototype on a built-in rather than editing the built-in is only practical if questions can be moved onto it afterwards. The operation is a single `UPDATE` over `question_coderunner_options` plus a cache purge, but it needs a UI that shows what will move and a check that the target resolves compatibly. It would also give administrators a way out of a built-in they have already customised.
 
+    **Built on 10 December, and widened in the building: see decision 39.** The author asked for a
+    subset as well as the whole set, which the usage report's two levels supply, and the compatibility
+    check turned out to have to be a warning rather than the gate this wording implies.
+
 27. **Question banks bloated by the duplication bug, and what CodeRunner should do about them.** The 410,000-question site of the implementation notes reports 560,000, and its teacher confirms the cause: the quiz-duplication change that required question types to supply an identity hash. Until CodeRunner supplied one, duplicating a quiz copied the whole question bank, and several sites' banks grew exponentially before the fix. The notes' planning target is therefore an artefact and not a question bank anybody wrote.
 
     **Not urgent, and not blocking 6.0.** At the measured 0.26 ms a row the migration converts 560,000 rows in about two and a half minutes, so the upgrade copes. The first question to settle is not what tool to build but **which axis the bloat is on**: how many of those rows are distinct questions and how many are superseded versions of them. One query answers it, and the answer decides everything else.
@@ -2814,6 +2818,59 @@ Open:
 
     One string was retired with the refusal it carried: `importprototypenameclash` becomes
     `importprototypebyname`, a warning. Nothing raises the refusal any more at either door.
+
+39. **Reparenting is two checkbox columns on the reports that already answer "what depends on this".**
+    Open item 25, built on 10 December to the author's design. He had originally envisaged a CLI
+    script and changed his mind: *"I think it can be done through the prototype manager rather than as
+    a CLI script."* The item as recorded had asked for a UI all along -- *a UI that shows what will
+    move and a check that the target resolves compatibly* -- so the manager was where it already
+    pointed, and the usage report is the page that already knows the answer to "which courses" and
+    "which questions". So the selection surface is a checkbox column on each of the two levels and a
+    *With selected* button, rather than a listing of its own: whole courses from the usage report,
+    named questions from the per-course drill-down.
+
+    **The course level posts course ids, not questions.** A course on the development site holds 3688
+    questions of one type, so a hidden field per question would be far past `max_input_vars` and
+    unreadable besides. `reparent.php` expands a course selection against the library as it is then,
+    which also means the count the preview shows is the count that will move rather than the count
+    that was shown when the checkbox was drawn.
+
+    **Only a direct dependant moves**, and this is the rule that needed deciding. The usage report
+    lists questions that depend on a prototype *through its children* -- that is what its *via* column
+    is for -- and those are not questions "of this type": moving one would take it off the child its
+    author chose, which is a different operation and never the one meant. So such a row gets no
+    checkbox, and a posted one is reported as withheld rather than skipped in silence.
+
+    **Every stored version of a question moves, not only the latest.** The report shows one row per
+    question because that is how an author counts them, but settings are stored per version and the
+    older rows point at the source too. Moving only the latest would leave a question half on each
+    type, and deleting the source afterwards -- which is the point of the exercise -- would then break
+    the question's own history. Attempts are not pinned to a prototype version (decision 11) and
+    reviewing an old attempt already resolves against the current prototype, so moving the history
+    changes nothing a reader of it could see. One transaction for the lot.
+
+    **The capability is the question's course, not the prototype's.** Managing the type some questions
+    use is not permission to change them, which is the rule `questions.php` already applied before
+    listing a course at all; `reparenter` asks it per bank. A course the viewer may not manage is one
+    the report had already lumped into its anonymous row, so a tickable row is a named row -- asked
+    explicitly all the same, so that a later change to what the report names cannot quietly make a
+    course tickable.
+
+    **"A check that the target resolves compatibly" is a warning and cannot be a gate.** Two reasons,
+    and the second is decision 34's. Every reparenting changes *something* or there would be no reason
+    to do it, so a test for equality would refuse them all. And whether a question still runs
+    afterwards depends on the sandbox, which is outside anything CodeRunner holds -- the same argument
+    that killed the version-ordering test. So the preview tables the resolved settings that differ and
+    points at the bulk tester, which is the only thing that can answer the question it raises. The
+    collected fields are compared as their layers' contributions in chain order, since `get()` rightly
+    refuses them a single value; a question's own overrides are not consulted, because an override wins
+    either way and naming it would be noise.
+
+    **What the browser test caught that the unit tests could not.** `reparent.php` called
+    `optional_param()` with two arguments, which is a fatal error on the first request to the page.
+    Eleven unit tests over `reparenter` passed throughout, because they exercise the class and never
+    load the page. Worth remembering as the shape of this plugin's risk: the logic is testable in
+    PHPUnit and the four scripts that drive it are not.
 
 Decision 7, below, is retained for its analysis.
 

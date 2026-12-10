@@ -22,10 +22,14 @@ Feature: See what depends on a prototype before changing it
     # makes the child's own count and the "through child prototype" column mean
     # anything.
     And the following "qtype_coderunner > prototypes" exist:
-      | name            | parent          | course | uiplugin | summary                |
-      | base_proto      | python3         | C1     | none     | The one under test     |
-      | derived_proto   | base_proto      | C1     | none     | Built on base_proto    |
-      | lonely_proto    | python3         | C1     | none     | Nothing uses this      |
+      | name            | parent          | course | uiplugin | template        | summary                |
+      | base_proto      | python3         | C1     | none     |                 | The one under test     |
+      | derived_proto   | base_proto      | C1     | none     |                 | Built on base_proto    |
+      | lonely_proto    | python3         | C1     | none     |                 | Nothing uses this      |
+      # A type to move questions onto, which overrides something so that the
+      # reparenting preview has a difference to report. Without that it would
+      # correctly say the move changes nothing, which is a different page.
+      | other_proto     | python3         | C1     | none     | print("other")  | Somewhere else to go   |
 
   Scenario: A prototype nothing depends on says so
     When I am on the "lonely_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
@@ -90,3 +94,72 @@ Feature: See what depends on a prototype before changing it
     # Nothing stands between the question and this prototype, so there is no
     # child column to fill in.
     And I should not see "Through child prototype"
+
+  Scenario: Selected questions are moved to another question type
+    Given I am on the "Course 1" "core_question > course question bank" page logged in as teacher1
+    And I add a CodeRunner question on "base_proto" filling the form with:
+      | name              | Direct question    |
+      | id_questiontext   | Built on the base  |
+      | id_testcode_0     | print(1)           |
+      | id_expected_0     | 1                  |
+    And I am on the "Course 1" "core_question > course question bank" page logged in as teacher1
+    And I add a CodeRunner question on "derived_proto" filling the form with:
+      | name              | Inherited question    |
+      | id_questiontext   | Built on the child    |
+      | id_testcode_0     | print(2)              |
+      | id_expected_0     | 2                     |
+
+    When I am on the "base_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
+    And I click on "C1" "link" in the "table.table-sm" "css_element"
+    Then I should see "Direct question"
+    # A question that depends through the child is a question of the child's
+    # type, not of this one, so it cannot be ticked.
+    And "input[type=checkbox]" "css_element" should not exist in the "Inherited question" "table_row"
+
+    When I click on "input[type=checkbox]" "css_element" in the "Direct question" "table_row"
+    And I press "Change the question type of the selected questions"
+    Then I should see "Move questions off"
+    When I set the field "Move the questions to" to "other_proto"
+    And I press "Continue"
+    # The preview: what would move, and what the move changes.
+    Then I should see "Nothing has been changed yet"
+    And I should see "Direct question"
+    And I should see "What the move changes"
+    And I should see "template"
+
+    When I press "Move the questions"
+    Then I should see "Moved 1 questions"
+    # And the question is on the new type, which its report is the proof of.
+    When I am on the "other_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
+    And I click on "C1" "link" in the "table.table-sm" "css_element"
+    Then I should see "Direct question"
+
+  Scenario: A whole course of questions is moved from the usage report
+    Given I am on the "Course 1" "core_question > course question bank" page logged in as teacher1
+    And I add a CodeRunner question on "base_proto" filling the form with:
+      | name              | First question     |
+      | id_questiontext   | Built on the base  |
+      | id_testcode_0     | print(1)           |
+      | id_expected_0     | 1                  |
+    And I am on the "Course 1" "core_question > course question bank" page logged in as teacher1
+    And I add a CodeRunner question on "base_proto" filling the form with:
+      | name              | Second question    |
+      | id_questiontext   | Also on the base   |
+      | id_testcode_0     | print(2)           |
+      | id_expected_0     | 2                  |
+
+    # Ticking the course moves every question of this type in it, without
+    # naming them one at a time -- which is the point of offering it here.
+    When I am on the "base_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
+    And I click on "input[type=checkbox]" "css_element" in the "C1" "table_row"
+    And I press "Change the question type of the selected questions"
+    And I set the field "Move the questions to" to "other_proto"
+    And I press "Continue"
+    Then I should see "2 questions would move"
+    And I should see "First question"
+    And I should see "Second question"
+
+    When I press "Move the questions"
+    Then I should see "Moved 2 questions"
+    When I am on the "base_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
+    Then I should see "Nothing depends on this prototype yet."
