@@ -153,33 +153,175 @@ final class prototype_import_test extends \advanced_testcase {
     }
 
     /**
-     * A name already taken by an unrelated prototype is refused, and refusing
-     * one entry imports nothing at all.
+     * A name held under another identity is a question, not a refusal.
      *
-     * Decision 34's rule applied to a library: the two are unrelated question
-     * types that happen to share a name, and both versioning over it and
-     * renaming it would change what some question elsewhere resolves to.
+     * The case the author hit on 10 December, and the reason the refusal that
+     * stood here went: a prototype's uuid is minted where it is created, so
+     * `python3_scratchpad` migrated from CodeRunner 5 has a different random
+     * one on every site that migrated it. A mismatch between two sites is
+     * therefore the ordinary case and not evidence of anything, and refusing
+     * on it blocked the commonest use of the page -- carrying a working
+     * prototype to a site whose copy has gone stale.
      */
-    public function test_a_name_clash_refuses_the_whole_file(): void {
+    public function test_a_name_match_is_a_question_rather_than_a_refusal(): void {
+        [$xml, $mine] = $this->name_collision();
+
+        $plan = prototype_import::plan($xml, $this->courseid);
+        $this->assertNull($plan['problem']);
+        $entry = $plan['entries'][0];
+
+        $this->assertSame(prototype_import::VERSION, $entry['action']);
+        $this->assertNull($entry['reason'], 'A name match is asked about, not refused.');
+        $this->assertTrue($entry['matchedbyname'], 'The preview has to be able to say how it was found.');
+        $this->assertSame($mine->id, $entry['localid']);
+        $this->assertSame($mine->uuid, $entry['localuuid']);
+        $this->assertNotSame($mine->uuid, $entry['uuid'], 'The identities differ: that is the whole case.');
+        $this->assertSame('scratchpad (2)', $entry['freshname']);
+        $this->assertSame(
+            prototype_import::CHOICE_SKIP,
+            prototype_import::default_choice($entry),
+            'Weaker evidence has to mean a weaker default, not a refusal.'
+        );
+    }
+
+    /**
+     * An unanswered name match leaves the local prototype exactly as it was.
+     */
+    public function test_a_name_match_defaults_to_leaving_the_local_copy_alone(): void {
+        [$xml, $mine] = $this->name_collision();
+        $versions = count($this->repo->history($mine->id));
+
+        $done = prototype_import::apply($xml, $this->courseid);
+
+        $this->assertSame(['scratchpad'], $done['skipped']);
+        $this->assertSame([], $done['versioned']);
+        $this->assertSame([], $done['fresh']);
+        $this->assertCount($versions, $this->repo->history($mine->id));
+        $this->assertSame(
+            'AS IT IS HERE',
+            $this->repo->chain_for($mine->id)->resolve()->get('template'),
+            'Silence must not be read as consent where the identifiers disagree.'
+        );
+    }
+
+    /**
+     * An answer the import does not recognise leaves it alone as well.
+     */
+    public function test_an_unrecognised_answer_to_a_name_match_leaves_it_alone(): void {
+        [$xml, $mine, $fileuuid] = $this->name_collision();
+
+        $done = prototype_import::apply($xml, $this->courseid, [$fileuuid => 'something else']);
+
+        $this->assertSame(['scratchpad'], $done['skipped']);
+        $this->assertSame([], $done['versioned']);
+    }
+
+    /**
+     * Told that the two names mean one question type, it versions over it --
+     * and leaves the local prototype's own identity alone.
+     *
+     * Adopting the file's uuid was considered and rejected by the author on
+     * 10 December: a prototype exported from here to other sites is known to
+     * all of them by the identity this would overwrite, so repairing one
+     * import would break theirs. The file is no more authoritative than the
+     * library receiving it.
+     */
+    public function test_a_name_match_can_be_versioned_onto_the_local_copy(): void {
+        [$xml, $mine, $fileuuid] = $this->name_collision();
+        $versions = count($this->repo->history($mine->id));
+
+        $done = prototype_import::apply($xml, $this->courseid, [$fileuuid => prototype_import::CHOICE_VERSION]);
+
+        $this->assertSame(['scratchpad'], $done['versioned']);
+        $this->assertCount($versions + 1, $this->repo->history($mine->id));
+        $this->assertSame(
+            'AS EXPORTED',
+            $this->repo->chain_for($mine->id)->resolve()->get('template'),
+            "The local prototype has to end up holding the file's content."
+        );
+        $this->assertSame(
+            $mine->uuid,
+            $this->repo->get_or_fail($mine->id)->uuid,
+            'And its own identity, which other sites may already know it by, must be untouched.'
+        );
+    }
+
+    /**
+     * Or imports it as a question type of its own, under a free name.
+     */
+    public function test_a_name_match_can_become_a_new_question_type(): void {
+        [$xml, $mine, $fileuuid] = $this->name_collision();
+
+        $done = prototype_import::apply($xml, $this->courseid, [$fileuuid => prototype_import::CHOICE_FRESH]);
+
+        $this->assertSame(['scratchpad (2)'], $done['fresh']);
+        $this->assertSame(
+            'AS IT IS HERE',
+            $this->repo->chain_for($mine->id)->resolve()->get('template'),
+            'The prototype it shared a name with is left as it was.'
+        );
+        $this->assertSame(
+            'AS EXPORTED',
+            $this->repo->chain_for($this->by_name('scratchpad (2)')->id)->resolve()->get('template')
+        );
+    }
+
+    /**
+     * A name match no longer stops the rest of the file.
+     *
+     * It is not a refusal, so the stop-on-error rule does not reach it: the
+     * prototypes the file brings that this site does not have still arrive,
+     * and the one sharing a name waits for an answer.
+     */
+    public function test_a_name_match_does_not_stop_the_rest_of_the_file(): void {
         $xml = $this->library_file();
         $this->empty_the_library();
 
-        // Something unrelated, of the same name as the file's child.
+        // Something of this user's own, of the same name as the file's child.
         $this->repo->create('child', $this->courseid, new override_set(['template' => 'MINE'], 'child'));
 
-        $plan = prototype_import::plan($xml, $this->courseid);
-        $actions = array_combine(array_column($plan['entries'], 'name'), array_column($plan['entries'], 'action'));
-        $this->assertSame(prototype_import::REFUSE, $actions['child']);
-        $this->assertSame(prototype_import::CREATE, $actions['base']);
+        $done = prototype_import::apply($xml, $this->courseid);
 
-        $reasons = array_filter(array_column($plan['entries'], 'reason'));
-        $this->assertStringContainsString('already has a different question type', reset($reasons));
+        $this->assertSame([], $done['refused']);
+        $this->assertSame(['base'], $done['created']);
+        $this->assertSame(['child'], $done['skipped']);
+        $this->assertSame(
+            'MINE',
+            $this->repo->chain_for($this->by_name('child')->id)->resolve()->get('template')
+        );
+    }
+
+    /**
+     * Where the file's content is what the name match already holds, there is
+     * nothing to ask and nothing to do.
+     */
+    public function test_a_name_match_holding_the_same_content_is_unchanged(): void {
+        $prototype = $this->repo->create(
+            'twin',
+            $this->courseid,
+            new override_set(['template' => 'THE SAME'], 'twin')
+        );
+        $xml = prototype_export::file($prototype, $this->repo);
+        $this->repo->delete($prototype);
+        $mine = $this->repo->create(
+            'twin',
+            $this->courseid,
+            new override_set(['template' => 'THE SAME'], 'twin')
+        );
+
+        $plan = prototype_import::plan($xml, $this->courseid);
+        $this->assertSame(prototype_import::UNCHANGED, $plan['entries'][0]['action']);
+        $this->assertTrue($plan['entries'][0]['matchedbyname']);
 
         $done = prototype_import::apply($xml, $this->courseid);
-        $this->assertSame(['child'], $done['refused']);
-        $this->assertSame([], $done['created'], 'A refusal must import nothing: half a library is worse than none.');
-        $this->assertNull($this->by_name('base'), 'The parent must not have been created either.');
+        $this->assertSame(['twin'], $done['unchanged']);
+        $this->assertSame(
+            $mine->uuid,
+            $this->repo->get_or_fail($mine->id)->uuid,
+            'Agreeing about the content is not a reason to take the file\'s identity either.'
+        );
     }
+
 
     /**
      * A question file is refused rather than quietly read as a library.
@@ -841,6 +983,38 @@ final class prototype_import_test extends \advanced_testcase {
         );
 
         return [$xml, $this->by_name('drifted')];
+    }
+
+    /**
+     * A file and a library holding one name under two identities.
+     *
+     * Built the way the real case arises: the file is a real export of a
+     * prototype, and the prototype it will meet on arrival is a separate one
+     * of the same name, so its uuid was minted here and the file's elsewhere.
+     * That is what two sites that each imported `python3_scratchpad` into
+     * CodeRunner 5 and migrated it look like to each other.
+     *
+     * @return array{0: string, 1: \local_coderunner_manager\prototype, 2: string}
+     *      the file, the local prototype it will meet, and the file's uuid.
+     */
+    private function name_collision(): array {
+        $theirs = $this->repo->create(
+            'scratchpad',
+            $this->courseid,
+            new override_set(['template' => 'AS EXPORTED'], 'scratchpad')
+        );
+        $xml = prototype_export::file($theirs, $this->repo);
+        $fileuuid = $theirs->uuid;
+        $this->repo->delete($theirs);
+
+        $mine = $this->repo->create(
+            'scratchpad',
+            $this->courseid,
+            new override_set(['template' => 'AS IT IS HERE'], 'scratchpad')
+        );
+        $this->assertNotSame($fileuuid, $mine->uuid, 'The fixture is only a fixture if the identities differ.');
+
+        return [$xml, $mine, $fileuuid];
     }
 
     /**

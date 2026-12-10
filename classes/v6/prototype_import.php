@@ -41,6 +41,12 @@ use local_coderunner_manager\prototype_repository;
  * matching identifier by adding the incoming content as a new version, after
  * showing the author what will change*.
  *
+ * **Having an author to talk to is what lets it be asked rather than refused.**
+ * Nothing here refuses a prototype for being hard to identify: an identifier
+ * this site has never seen, on a name this site is using, is a question with
+ * three answers rather than a dead end ({@see classify()}). The one refusal
+ * left is a stock copy, which no answer could be laid over.
+ *
  * **Planning and applying are separate calls** over the same file, not one
  * call that remembers. A preview and its confirmation are two requests, and
  * the file is the only thing that travels between them -- it stays in the
@@ -164,9 +170,9 @@ class prototype_import {
      * here, so a position in the table is not a promise. An answer for a
      * prototype that no longer collides is ignored rather than refused, which
      * is the library having changed underneath the preview and is exactly what
-     * re-planning is for; a missing or unrecognised answer is
-     * {@see CHOICE_VERSION}, which is what this door did before there was
-     * anything to ask.
+     * re-planning is for; a missing or unrecognised answer falls back to
+     * {@see default_choice()}, which is the same answer the preview showed
+     * checked.
      *
      * @param string $xml the file's contents.
      * @param int $courseid the course whose library is being imported into.
@@ -244,6 +250,16 @@ class prototype_import {
      * The author declined any wording about that, on the grounds that the
      * prototype tree shows it immediately, so it is recorded here instead.
      *
+     * **The default answer depends on how the collision was found.** A uuid
+     * match defaults to a new version, which is what a newer release of a
+     * library means. A name match defaults to **skip**, because its evidence
+     * is weaker by exactly the amount that matters: the uuid said nothing,
+     * and only the author can say whether the two names mean one question
+     * type. So an unanswered or unrecognised name match writes nothing, and
+     * the safe reading of silence differs between the two for the same reason
+     * the question is asked at all.
+
+     *
      * Whatever is chosen, the uuid is mapped to the row that ends up holding
      * the file's content, so that a child later in the same file hangs from
      * what the file meant rather than from what happened to be here.
@@ -265,9 +281,10 @@ class prototype_import {
         array &$created,
         array &$done
     ): void {
-        $choice = $choices[$definition->uuid] ?? self::CHOICE_VERSION;
+        $default = self::default_choice($entry);
+        $choice = $choices[$definition->uuid] ?? $default;
         if (!in_array($choice, self::CHOICES, true)) {
-            $choice = self::CHOICE_VERSION;
+            $choice = $default;
         }
 
         if ($choice === self::CHOICE_SKIP) {
@@ -308,6 +325,21 @@ class prototype_import {
     }
 
     /**
+     * The answer one collision takes if the author gives none.
+     *
+     * Asked by the preview as well as by {@see apply_choice()}, so that the
+     * radio button shown checked is the one an unanswered form would act on.
+     * Two requests disagreeing about that would be a trap rather than a
+     * default.
+     *
+     * @param array $entry the plan entry.
+     * @return string one of the CHOICE_ constants.
+     */
+    public static function default_choice(array $entry): string {
+        return empty($entry['matchedbyname']) ? self::CHOICE_VERSION : self::CHOICE_SKIP;
+    }
+
+    /**
      * Add the incoming content to a prototype already here, as a new version.
      *
      * **The parent is left alone.** The file says what the prototype's parent
@@ -316,6 +348,24 @@ class prototype_import {
      * a file is a change to the shape of this library rather than to the
      * prototype's content, and design section 9 asks only for the content.
      * Passing the version's own parent keeps it.
+     *
+     * **And so is the uuid**, including where the collision was found by name
+     * and the two identities differ. Adopting the file's was considered and
+     * rejected by the author on 10 December: it would make a one-off import
+     * repair itself next time, at the cost of breaking every peer that already
+     * holds the local uuid -- a prototype exported from here to a dozen sites
+     * is known to all of them by the identity this would overwrite, so their
+     * imports would start failing the uuid test instead. The incoming file is
+     * no more authoritative than the library receiving it, and a prototype's
+     * identity should not depend on which file arrived last. The cost of not
+     * adopting is that the next release from the same source asks the same
+     * question again, which is honest: nothing in between established that the
+     * two lineages are one.
+     *
+     * (`prototype_installer`'s own `adopt_uuid()` call is not the same thing.
+     * A built-in's uuid is a pure function of its name and so identical on
+     * every CodeRunner site, which makes adopting it a move toward the shared
+     * identity rather than toward one peer's private one.)
      *
      * **The files are replaced, not merged.** `save_new_version()` carries the
      * previous version's files forward when given null, which would leave a
@@ -363,12 +413,35 @@ class prototype_import {
     /**
      * What this file would do to one prototype.
      *
-     * Matched by **uuid**, which is the only identifier that means the same
-     * thing on two sites. A name match with a different uuid is refused rather
-     * than guessed at, which is decision 34's rule applied to a library: the
-     * two are unrelated question types that happen to share a name, and either
-     * renaming one or versioning over it would quietly change what a question
-     * elsewhere resolves to.
+     * Matched by **uuid** where there is one to match, which is the only
+     * identifier that means the same thing on two sites, and **by name where
+     * there is not**.
+     *
+     * The name is a fallback rather than a second identifier, and it is here
+     * because a uuid mismatch is the ordinary case rather than the alarming
+     * one. A non-builtin prototype's uuid is minted where it is created, so
+     * `python3_scratchpad` migrated from CodeRunner 5 has a different random
+     * uuid on every site that migrated it -- they all came from one
+     * distributed file that carried no uuid at all. Two sites can therefore
+     * never agree about such a prototype, and a mismatch between them carries
+     * no information whatever: it is not evidence that the types differ, only
+     * that neither site has ever seen the other's identifier. Refusing on it,
+     * which is what this did until the author hit it, meant the commonest
+     * reason to use this page at all -- carrying a working prototype to a site
+     * whose copy has gone stale -- could not be done, and the remedy the
+     * refusal offered, renaming one of them, produces a second unrelated type
+     * and leaves every question on the stale one.
+     *
+     * **So it is asked rather than guessed at either way**, which is the
+     * distinction decision 34 did not draw. That decision's refusal was
+     * reasoned about the question-import door, where there is nobody to ask;
+     * this door shows a plan and waits for an answer, and the stricter rule
+     * was inherited rather than reasoned for it. The weaker evidence shows up
+     * as a weaker default -- {@see default_choice()} -- not as a refusal.
+     *
+     * **A name match never writes a uuid.** Versioning the file's content onto
+     * the local prototype leaves the local prototype's own identity alone;
+     * see {@see add_version()}.
      *
      * @param object $definition the definition the file carried.
      * @param int $courseid the course being imported into.
@@ -381,10 +454,12 @@ class prototype_import {
             'name' => $definition->name,
             'fileversion' => $definition->version,
             'localid' => null,
+            'localuuid' => null,
             'localversion' => null,
             'definition' => $definition,
             'action' => self::CREATE,
             'builtin' => false,
+            'matchedbyname' => false,
             'freshname' => null,
             'reason' => null,
         ];
@@ -395,47 +470,54 @@ class prototype_import {
         $here = $repo->find_in_scope_by_uuid($definition->uuid, $courseid);
         if ($here !== null) {
             $here = self::local_copy_of($here, $repo);
-            $entry['localid'] = $here->id;
-            $entry['localversion'] = $here->currentversion?->version;
-            $entry['name'] = $here->name;
-            $entry['builtin'] = (bool) $here->builtin;
+        } else {
+            // No identity match, so fall back to the name and say that is
+            // what happened. A name match is never acted on by itself: it
+            // defaults to leaving the local prototype alone, and only the
+            // author can say the two are the same question type.
+            //
+            // A split built-in needs no `local_copy_of()` here, because the
+            // row a name finds is already the layer: the split leaves the
+            // plain name on it and renames the stock copy.
+            $here = $repo->find_by_name_for_course($definition->name, $courseid);
+            $entry['matchedbyname'] = $here !== null;
+        }
 
-            if (prototype_installer::is_stock_copy($here)) {
-                // The uuid matched a stock copy and `local_copy_of()` found no
-                // layer to send it to, which happens only where a stock copy
-                // has itself been split. Importing onto it would split it
-                // again, and the content would reach nothing: the layers above
-                // already override what the file sets. So it is refused and
-                // said, as editing one is refused in the manager's editor,
-                // rather than the import inventing a third stock copy. Going
-                // forward the state cannot arise, because that editor now
-                // refuses the edit that makes it.
-                $entry['action'] = self::REFUSE;
-                $entry['reason'] = get_string('importprototypeisstock', 'qtype_coderunner', $here->name);
+        if ($here === null) {
+            return $entry;
+        }
 
-                return $entry;
-            }
+        $entry['localid'] = $here->id;
+        $entry['localuuid'] = $here->uuid;
+        $entry['localversion'] = $here->currentversion?->version;
+        $entry['name'] = $here->name;
+        $entry['builtin'] = (bool) $here->builtin;
 
-            $entry['action'] = self::unchanged_from($definition, $here, $repo) ? self::UNCHANGED : self::VERSION;
-            if ($entry['action'] === self::VERSION) {
-                // The name a brand-new copy would take, so that the choice
-                // offered on screen can say which name it means. Indicative
-                // only: the apply works it out again, against the library as
-                // it is then.
-                $entry['freshname'] = $repo->free_name($definition->name, $courseid);
-            }
+        if (prototype_installer::is_stock_copy($here)) {
+            // A stock copy, which an import cannot be laid over. Reached two
+            // ways: a uuid match where `local_copy_of()` found no layer to
+            // send it to, which happens only where a stock copy has itself
+            // been split, and a file whose prototype carries a stock copy's
+            // own name. Importing onto one would split it again, and the
+            // content would reach nothing, because the layers above already
+            // override what the file sets. So it is refused and said, as
+            // editing one is refused in the manager's editor, rather than the
+            // import inventing a third stock copy. Going forward the first
+            // state cannot arise, because that editor now refuses the edit
+            // that makes it.
+            $entry['action'] = self::REFUSE;
+            $entry['reason'] = get_string('importprototypeisstock', 'qtype_coderunner', $here->name);
 
             return $entry;
         }
 
-        $clash = $repo->find_by_name_for_course($definition->name, $courseid);
-        if ($clash !== null) {
-            $entry['action'] = self::REFUSE;
-            $entry['reason'] = get_string('importprototypenameclash', 'qtype_coderunner', (object) [
-                'name' => $definition->name,
-                'incoming' => $definition->uuid,
-                'local' => $clash->uuid,
-            ]);
+        $entry['action'] = self::unchanged_from($definition, $here, $repo) ? self::UNCHANGED : self::VERSION;
+        if ($entry['action'] === self::VERSION) {
+            // The name a brand-new copy would take, so that the choice
+            // offered on screen can say which name it means. Indicative
+            // only: the apply works it out again, against the library as
+            // it is then.
+            $entry['freshname'] = $repo->free_name($definition->name, $courseid);
         }
 
         return $entry;

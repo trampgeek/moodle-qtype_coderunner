@@ -2688,6 +2688,63 @@ Open:
     and the delete buttons. A fourth, the missing *leaving this page* warning, turned out not to
     belong to this work at all; see below.
 
+37. **A name the file and the library share is a question, not a refusal -- and no import rewrites an
+    identifier.** Taken with the author on 10 December, amending decision 34 for the manager's import
+    page only.
+
+    **What it replaces.** A prototype whose uuid this site had never seen, on a name this site was
+    using, was refused, and a refusal anywhere in a file imported none of it. Decision 34's reasoning
+    for that was *the two are unrelated question types that happen to share a name*, and the author
+    hit the case where it is false: a server whose `python3_scratchpad` had gone stale -- wrong Python,
+    obsolete support files -- could not be repaired from a working export, because the two uuids
+    differed.
+
+    **The premise was false in the commonest case, and necessarily so.** `python3_scratchpad` is not a
+    built-in in either 5.x or 6.0; it is an add-on prototype each site imported for itself. A
+    non-builtin prototype's uuid is minted where it is created (`prototype_repository::create()`
+    derives one only for a built-in and otherwise calls `core\uuid::generate()`), and the legacy
+    adoption in `prototype_installer::upsert()` passes no uuid, so **every site that migrated the same
+    distributed prototype from CodeRunner 5 invented a different identity for it**. Two sites can
+    never agree, and the mismatch carries no information at all: not that the types differ, only that
+    neither has seen the other's identifier. The migration is where a name-identified world became a
+    uuid-identified one, and a random uuid discards the identity 5.x actually had -- `get_prototype()`
+    looked up a name.
+
+    Two further arguments, which decided it:
+
+    - **The remedy the refusal offered did not solve the problem.** *Rename one of them* yields a
+      second, unrelated type with no descendants, leaving every question on the stale one.
+    - **It was the strictest of three doors, and should have been the most permissive.** A restore
+      renames on a clash rather than failing (`free_name()`); the question import adopts silently
+      because there is nobody to ask; this page shows a plan and waits for an answer, and had
+      inherited a rule reasoned for the door with no author at it. Decision 34's refusal stands
+      unamended *there*.
+
+    **So the name is a fallback lookup**, and the weaker evidence shows up as a weaker default rather
+    than as a refusal: a name match defaults to *leave the copy here as it is* where a uuid match defaults
+    to a new version, so an unanswered or unrecognised name match writes nothing. The row says in as many
+    words how it was found and names both identifiers, and wears its own badge rather than borrowing
+    *New version*. Nothing on this page now refuses a prototype for being hard to identify; the one
+    refusal left is a stock copy, which no answer could be laid over.
+
+    **Adopting the incoming uuid was proposed and rejected.** It would have made the author's one-off
+    import repair itself, so that next year's release matched by uuid with nothing to ask. His
+    objection is decisive: *why is the imported question any more a source of truth than the target?*
+    A prototype exported from this library to a dozen other servers is known to all of them by the
+    identity this would overwrite, so their imports would begin failing the uuid test instead --
+    established identity traded for a private one, and a prototype's identity made to depend on which
+    file arrived last. The cost of not adopting is that the same question is asked again next release,
+    which is honest: nothing in between established that the two lineages are one. (`prototype_installer`'s
+    own `adopt_uuid()` is not the same thing. A built-in's uuid is a pure function of its name and so
+    identical on every CodeRunner site, which makes adopting it a move toward the shared identity
+    rather than toward one peer's.)
+
+    **Deriving a non-builtin's uuid from its name at migration time** -- the way `builtin_uuid()`
+    does, in its own namespace, so that two sites migrating the same distributed prototype agree --
+    was raised and left open. It would narrow the problem rather than remove it, since two
+    6.0-authored prototypes of one name genuinely can be unrelated; the beta is already deployed; and
+    a prototype that came from migration is not reliably distinguishable afterwards.
+
 Decision 7, below, is retained for its analysis.
 
 7. **~~Does 6.0 pin attempts to prototype versions?~~** Settled as decision 11: no.
