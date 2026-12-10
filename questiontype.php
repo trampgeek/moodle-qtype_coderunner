@@ -449,9 +449,10 @@ class qtype_coderunner extends question_type {
      * taken from the payload here.
      *
      * **It never changes a prototype already here.** `adopt_or_create()`
-     * adopts on a uuid match and writes nothing, so importing a library this
-     * site already has is idempotent: no duplicate, no name clash, and no
-     * silent edit of the recipient's own version. Adding incoming content as a
+     * adopts whatever this scope already has -- by identifier, or failing that
+     * by name -- and writes nothing, so importing a library this site already
+     * has is idempotent: no duplicate, no name clash, and no silent edit of
+     * the recipient's own version. Adding incoming content as a
      * new version is the *manager's* import, which shows the author what will
      * change first -- this door has nobody to show it to.
      *
@@ -474,22 +475,24 @@ class qtype_coderunner extends question_type {
         return \qtype_coderunner\v6\chain_transport::adopt_or_create(
             $uuid,
             $question->prototypechain ?? [],
-            $coursecontext ? (int) $coursecontext->instanceid : SITEID
+            $coursecontext ? (int) $coursecontext->instanceid : SITEID,
+            (string) ($question->coderunnertype ?? '')
         ) !== null;
     }
 
     /**
      * The prototype a question arriving from outside the form should use.
      *
-     * By uuid first, which is what a CodeRunner 6 Moodle XML file carries: a
-     * prototype already here with that uuid is adopted, and otherwise the
-     * definition the file carried is created, parents before children
-     * (decision 32). The uuid is the only identifier that means the same thing
-     * on two sites, so it is tried before the name.
+     * By uuid first, which is what a CodeRunner 6 Moodle XML file carries and
+     * is the only identifier that means the same thing on two sites, then by
+     * name, then -- only if this scope has neither -- by creating what the file
+     * defined, parents before children (decisions 32 and 37). All three live
+     * in `adopt_or_create()`, which is handed the name for the second.
      *
-     * By name second, which is both the CodeRunner 5 shape and the fallback
-     * for a file whose definitions have been edited away. Null from here means
-     * neither route found anything, and the caller records the question as
+     * The call below it is the CodeRunner 5 shape: a file carrying no uuid at
+     * all, which resolves by name here as it always has. Null from
+     * `adopt_or_create()` means the file named a prototype it did not define
+     * and this scope does not have, and the caller then records the question as
      * broken and asks for the prototype sweep, exactly as before.
      *
      * @param object $question the question being saved.
@@ -504,7 +507,8 @@ class qtype_coderunner extends question_type {
             $resolved = \qtype_coderunner\v6\chain_transport::adopt_or_create(
                 $uuid,
                 $question->prototypechain ?? [],
-                $coursecontext ? (int) $coursecontext->instanceid : SITEID
+                $coursecontext ? (int) $coursecontext->instanceid : SITEID,
+                (string) ($question->coderunnertype ?? '')
             );
             if ($resolved !== null) {
                 return $resolved;

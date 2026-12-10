@@ -2756,6 +2756,65 @@ Open:
     page and the editor cannot disagree -- and where it says no, *add a version* is neither offered nor
     acted on if posted. The other two answers are untouched.
 
+38. **A question import resolves its question type by identifier, then by name, and only then builds
+    what the file carried -- within its own course and the site, and never beyond.** Taken with the
+    author on 10 December, after he found both faults on this dev site within an hour of each other.
+    It amends decision 34's import rules for the *question* door, as decision 37 amended them for the
+    manager's.
+
+    **Fault one: a question was pointed at another course's prototype.** A question exported from a
+    test course and imported into COSC1X1 kept resolving the test course's `python3_scratchpad` --
+    not COSC1X1's own, which 3688 other questions use. `adopt_or_create()` asked
+    `find_one_by_uuid()`, whose third step is *the lowest-id match anywhere on the site*. That step
+    is right for a restore, where adopting an existing copy beats proliferating them, and its own
+    docblock already warned it was "a choice, not a necessity, and worth knowing about before relying
+    on it." What had not been weighed against it is decision 35: a prototype is deleted with its
+    course, so the imported question would have been broken outright by the deletion of a course it
+    had no visible connection to. **A question may use what its own course can see -- its course and
+    the site -- and nothing else.** `chain_transport` now asks `find_in_scope_by_uuid()` throughout;
+    `find_one_by_uuid()` is untouched, because restore does rely on its looseness.
+
+    **Fault two: the chain was examined even when the question's own prototype had been found here.**
+    `import_report()` ran its per-definition loop unconditionally, so a file could be refused over a
+    disagreement about ancestors the imported question would never resolve through. The author's two
+    examples, both ordinary: two sites whose copies of a type share a parent's *name* but not its
+    identifier, and a site that has re-parented its own copy through an intermediate layer that
+    resolves to the same settings. His rule, which is the decision: *if I import a question of type
+    python3_scratchpad and have my own implementation of it, then it's my responsibility. Warning
+    might be OK but outright refusal is not.*
+
+    **So the resolution order is one function, asked by the report and the apply alike**, and a match
+    ends it: identifier in this course, identifier at site scope, name in either scope, and only then
+    create what the file defined. The name step is not a second identifier but an admission that
+    identifiers disagree for reasons that carry no information (decision 37) -- and it is how
+    CodeRunner 5 resolved every question for years, since `get_prototype()` looks up a bare name. It
+    warns, naming both identifiers, because that warning is the only trace that the two lineages were
+    ever distinct.
+
+    **Two refusals survive, and neither is a disagreement.** A question whose identifier the file does
+    not define and this scope cannot find -- in practice a **deleted built-in**, since decision 34
+    leaves built-ins undefined on purpose to be found by their derived identifier, with *Reinstall
+    built-in types* as the remedy. And an ancestor of a prototype that has to be *created* being
+    neither carried nor here, which is now asked **only of the layers that will actually be created**:
+    one adopted from this library brings its own ancestry, so the file's account of it is never
+    consulted.
+
+    **Folding the chain into the question was proposed and dropped.** The author reached for it as the
+    fallback when no prototype can be found, and withdrew it on the observation that flattening and
+    creating the prototype need exactly the same input -- the carried definitions resolved in memory
+    -- so it is a policy choice rather than a last resort, and the wrong one for the common case: a
+    course import of fifty questions flattened gives fifty independent questions with the settings
+    copied into each and no shared type, where creating the prototype once leaves them all on one.
+    Decision 33 stands and nothing here touches it.
+
+    **What the adoptions are keyed by matters more than it used to.** `adopt_or_create()` records each
+    adopted or created layer under the identifier *the file* used, so a child created a moment later
+    hangs from the layer adopted for its parent instead of being rooted -- and a layer can now be
+    adopted by name, under an identifier the file never mentioned.
+
+    One string was retired with the refusal it carried: `importprototypenameclash` becomes
+    `importprototypebyname`, a warning. Nothing raises the refusal any more at either door.
+
 Decision 7, below, is retained for its analysis.
 
 7. **~~Does 6.0 pin attempts to prototype versions?~~** Settled as decision 11: no.

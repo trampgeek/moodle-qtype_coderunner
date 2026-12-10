@@ -261,14 +261,18 @@ final class chain_import_test extends \advanced_testcase {
     }
 
     /**
-     * A name already taken by another lineage refuses the import.
+     * A name already taken by another lineage is adopted, with a warning.
      *
-     * Two unrelated question types of one name. Renaming the incoming one, as
-     * a restore does, would quietly duplicate the type and leave an author
-     * guessing which of the two their questions use, so decision 34 refuses
-     * and names both.
+     * Decision 37's rule for this door, replacing decision 34's refusal. Two
+     * sites' copies of one question type have different identifiers whenever
+     * each site set the type up for itself, which is the ordinary case rather
+     * than an odd one, so the identifiers disagreeing is not evidence that the
+     * types do. The author's rule: *if I import a question of type
+     * python3_scratchpad and have my own implementation of it, then it's my
+     * responsibility* -- and a name is what CodeRunner 5 resolved every
+     * question by for years.
      */
-    public function test_a_name_taken_by_another_lineage_refuses_the_import(): void {
+    public function test_a_name_taken_by_another_lineage_is_adopted_with_a_warning(): void {
         $prototype = $this->repo->create(
             'contested_name',
             $this->sourcecourseid,
@@ -277,8 +281,8 @@ final class chain_import_test extends \advanced_testcase {
         $xml = $this->export($this->make_question($prototype->id, 'contested_name'));
         [$xml, $uuids] = $this->from_another_site($xml, [$prototype]);
 
-        // The receiving course has its own, unrelated, question type of that
-        // name: same name, different identifier.
+        // The receiving course has its own question type of that name: same
+        // name, different identifier.
         $target = (int) $this->getDataGenerator()->create_course()->id;
         $local = $this->repo->create(
             'contested_name',
@@ -286,16 +290,178 @@ final class chain_import_test extends \advanced_testcase {
             new override_set(['template' => 'LOCAL TEMPLATE'], 'contested_name')
         );
 
-        $this->import($xml, $target, true);
+        [$imported] = $this->import($xml, $target);
+
+        $this->assertSame(
+            $local->id,
+            $this->prototypeid_of($imported),
+            "The question has to use the importer's own copy of the type."
+        );
+        $this->assertCount(
+            1,
+            $this->own_prototypes($target),
+            'Adopting means writing nothing: no second copy of the type.'
+        );
 
         $messages = $this->notifications();
         $this->assertStringContainsString('contested_name', $messages);
-        $this->assertStringContainsString($uuids[$prototype->uuid], $messages, 'Both lineages must be named.');
-        $this->assertStringContainsString($local->uuid, $messages, 'Both lineages must be named.');
+        $this->assertStringContainsString($uuids[$prototype->uuid], $messages, 'Both identifiers must be named.');
+        $this->assertStringContainsString($local->uuid, $messages, 'Both identifiers must be named.');
+    }
+
+    /**
+     * A question imported into one course does not adopt another course's
+     * prototype.
+     *
+     * Found on this site on 10 December: `find_one_by_uuid()`'s last resort is
+     * the lowest-id match anywhere on the site, so a question imported into
+     * COSC1X1 from a test course was pointed at the *test course's*
+     * `python3_scratchpad`. It then tracked that course's edits, and deleting
+     * that course would have broken it, since decision 35 deletes a course's
+     * prototypes with it. A question may use what its own course can see --
+     * its course and the site -- and nothing else.
+     *
+     * The uuid is deliberately **not** rewritten here: the file is the source
+     * course's own export, so the identifier does exist on this site, just not
+     * in a scope this course may use.
+     */
+    public function test_another_courses_prototype_is_not_adopted(): void {
+        $prototype = $this->repo->create(
+            'other_courses_type',
+            $this->sourcecourseid,
+            new override_set(['template' => 'SOURCE TEMPLATE'], 'other_courses_type')
+        );
+        $xml = $this->export($this->make_question($prototype->id, 'other_courses_type'));
+
+        $target = (int) $this->getDataGenerator()->create_course()->id;
+        [$imported] = $this->import($xml, $target);
+
+        $used = $this->prototypeid_of($imported);
+        $this->assertNotSame(
+            $prototype->id,
+            $used,
+            'A question must not be pointed at a prototype belonging to another course.'
+        );
+        $this->assertNotNull($used);
+        $this->assertSame(
+            $target,
+            (int) $this->repo->get_or_fail($used)->courseid,
+            "The question's prototype has to live in the course it was imported into."
+        );
+        $this->assertCount(
+            2,
+            $this->repo->find_by_uuid($prototype->uuid),
+            'Each course gets its own copy, exactly as the manager\'s import gives it one.'
+        );
+    }
+
+    /**
+     * An ancestor whose name is taken here is adopted, not refused.
+     *
+     * The author's first objection on 10 December: *if python3_scratchpad on
+     * both courses had a parent without a uuid match but the same name, we'd
+     * refuse the import?* We did. Now the same resolution order applies to
+     * every layer, so the local parent is adopted and the incoming child is
+     * built on top of it.
+     */
+    public function test_an_ancestor_name_taken_here_is_adopted_not_refused(): void {
+        $parent = $this->repo->create(
+            'shared_parent_name',
+            $this->sourcecourseid,
+            new override_set(['template' => 'INCOMING PARENT'], 'shared_parent_name')
+        );
+        $child = $this->repo->create(
+            'incoming_leaf',
+            $this->sourcecourseid,
+            new override_set(['penaltyregime' => '10, 20, ...'], 'incoming_leaf'),
+            $parent->id
+        );
+        $xml = $this->export($this->make_question($child->id, 'incoming_leaf'));
+        [$xml] = $this->from_another_site($xml, [$child, $parent]);
+
+        // The receiving course has its own parent of that name, and nothing
+        // answering to the child at all.
+        $target = (int) $this->getDataGenerator()->create_course()->id;
+        $localparent = $this->repo->create(
+            'shared_parent_name',
+            $target,
+            new override_set(['template' => 'LOCAL PARENT'], 'shared_parent_name')
+        );
+
+        [$imported] = $this->import($xml, $target);
+
+        $leaf = $this->repo->find_by_name_for_course('incoming_leaf', $target);
+        $this->assertNotNull($leaf, 'The child the file defined has to be created.');
+        $this->assertSame($leaf->id, $this->prototypeid_of($imported));
+        $this->assertSame(
+            $localparent->id,
+            $leaf->parentid(),
+            "The created child must hang from the importer's own parent, not a copy of the file's."
+        );
+        $this->assertSame(
+            'LOCAL PARENT',
+            $this->repo->chain_for($leaf->id)->resolve()->get('template'),
+            'And so resolve through the local chain.'
+        );
+        $this->assertCount(
+            2,
+            $this->own_prototypes($target),
+            'Only the child is new: the parent was adopted.'
+        );
+    }
+
+    /**
+     * Where the question's own prototype is found here, the carried chain is
+     * not looked at at all.
+     *
+     * The author's second objection: a site that has re-parented its own copy
+     * of a type through an intermediate layer resolves to the same settings,
+     * and was refused for a disagreement about a tree the question would not
+     * be in. The file here carries an ancestor this site has never heard of --
+     * which on its own is decision 34's missing-ancestor refusal -- and it
+     * makes no difference, because nothing asks.
+     */
+    public function test_a_local_match_ignores_the_carried_chain(): void {
+        $absent = $this->repo->create(
+            'absent_ancestor',
+            SITEID,
+            new override_set(['template' => 'ANCESTOR TEMPLATE'], 'absent_ancestor'),
+            null,
+            '',
+            '',
+            true
+        );
+        $child = $this->repo->create(
+            'relocated_type',
+            $this->sourcecourseid,
+            new override_set(['penaltyregime' => '10, 20, ...'], 'relocated_type'),
+            $absent->id
+        );
+        $xml = $this->export($this->make_question($child->id, 'relocated_type'));
+        // A built-in is named but never carried, so rewriting its uuid makes it
+        // an ancestor the receiving site cannot find by any route.
+        [$xml] = $this->from_another_site($xml, [$child, $absent]);
+
+        // The receiving course's own copy of the type, hanging from nothing.
+        $target = (int) $this->getDataGenerator()->create_course()->id;
+        $local = $this->repo->create(
+            'relocated_type',
+            $target,
+            new override_set(['penaltyregime' => '0, 0, 100'], 'relocated_type')
+        );
+
+        [$imported] = $this->import($xml, $target);
+
+        $this->assertSame($local->id, $this->prototypeid_of($imported));
         $this->assertCount(
             1,
-            $this->repo->list_for_course($target),
-            'A refused import must leave the receiving course exactly as it was.'
+            $this->own_prototypes($target),
+            'Nothing from the file should have been created.'
+        );
+        $this->assertStringNotContainsString(
+            'absent_ancestor',
+            $this->notifications(),
+            'The ancestry of a chain the question is not in must not be reported.'
         );
     }
 
@@ -429,6 +595,24 @@ final class chain_import_test extends \advanced_testcase {
     }
 
     /**
+     * The prototypes belonging to one course, and not the site's as well.
+     *
+     * `list_for_course()` is the library page's list, which is the course's own
+     * plus every site prototype -- so counting it to show that an import
+     * created nothing says nothing, and passes or fails on whether the fixture
+     * happened to make a site prototype.
+     *
+     * @param int $courseid the course.
+     * @return array its own prototypes.
+     */
+    private function own_prototypes(int $courseid): array {
+        return array_filter(
+            $this->repo->list_for_course($courseid),
+            fn($prototype) => (int) $prototype->courseid === $courseid
+        );
+    }
+
+    /**
      * Everything the notification queue has been told, as one string.
      *
      * @return string the queued messages.
@@ -445,11 +629,14 @@ final class chain_import_test extends \advanced_testcase {
     /**
      * The same file, as though it came from a site this one has never met.
      *
-     * Every uuid in it is replaced by a fresh one. Without this the import has
-     * nothing to create: both courses are on one site, and a uuid match
-     * deliberately reaches across courses, so the import would adopt the very
-     * prototype the file was exported from -- which is right, and is what
-     * test_a_known_prototype_is_adopted_rather_than_duplicated covers.
+     * Every uuid in it is replaced by a fresh one, which is what makes a file
+     * exported from one course on this site behave like one from elsewhere.
+     * Not needed to stop the import adopting the very prototype it came from:
+     * resolution is scope-strict, so a source *course's* prototype is already
+     * invisible to another course (see
+     * test_another_courses_prototype_is_not_adopted). It is needed where the
+     * prototype is at **site** scope, which every course can see, as
+     * test_a_known_prototype_is_adopted_rather_than_duplicated relies on.
      *
      * @param string $xml the exported questions.
      * @param array $prototypes the prototypes whose uuids appear in it.

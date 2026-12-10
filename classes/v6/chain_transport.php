@@ -314,31 +314,54 @@ class chain_transport {
     /**
      * What the receiving site has to say about a question's chain.
      *
-     * Everything decision 34 asks an import to check, all of it while the file
-     * is parsed and before anything is written: Moodle's stop-on-error gate
-     * sits between the parse and the first save, so a refusal costs nothing.
+     * Worked out while the file is parsed and before anything is written:
+     * Moodle's stop-on-error gate sits between the parse and the first save,
+     * so a refusal costs nothing.
      *
-     * **Refusals.** No route to the question's own prototype -- no local uuid
-     * match, no definition in the file, no prototype of that name either -- so
-     * the question would be saved broken. A definition whose *name* is already
-     * taken here by a prototype of a different uuid, which is two unrelated
-     * question types of one name: renaming the incoming one would quietly
-     * duplicate the type, so both are named and the author decides. And a
-     * definition whose parent is neither in the file nor here, which is the
-     * missing built-in ancestor: rooting it instead would change what every
-     * question beneath it resolves to.
+     * **One question only: can this question find the question type it needs?**
+     * The order is {@see resolve_locally()}'s -- this course's own prototype of
+     * that identifier, then the site's, then one of that *name* in either
+     * scope -- and a match ends the matter. Nothing about the carried chain is
+     * examined, because there is nothing there to examine: the question will
+     * resolve through the **local** prototype's own chain, and what the file
+     * said about its ancestry describes a tree this question is no longer in.
      *
-     * **A warning**, not a refusal, where a local prototype of the same uuid
-     * holds different settings from the file's. The local one is used, and both
-     * versions are named, in both directions: version order says nothing about
-     * whether a question will run, because that depends on the sandbox, so the
-     * importer is told and left to decide. The bulk tester is the only thing
-     * that can answer the question it raises.
+     * **This is the whole of what the author's own library buys them**, and the
+     * reasoning is the author's, on 10 December. The rule that stood here
+     * before refused a file whose *ancestor* names were taken locally by
+     * prototypes of other identifiers, which made two ordinary situations
+     * unimportable: two sites whose `python3_scratchpad` share a parent's name
+     * but not its identifier, and a site that has re-parented its own copy
+     * through an intermediate layer which resolves to the same settings. Both
+     * were refused for a disagreement about a tree that no longer mattered. As
+     * he put it: *if I import a question of type python3_scratchpad and have my
+     * own implementation of it, then it's my responsibility. Warning might be
+     * OK but outright refusal is not.* So a name match is honoured -- which is
+     * also how CodeRunner 5 has resolved every question for years, since
+     * `get_prototype()` looks up a bare name -- and warned about, naming both
+     * identifiers, because the warning is the only trace that the two lineages
+     * were ever distinct.
      *
-     * Everything is empty for a file carrying no uuid at all -- a CodeRunner 5
-     * file, or a course archive full of legacy prototype questions. Those
-     * resolve by name after the prototype sweep, exactly as they always have,
-     * and refusing them here would break every such import.
+     * **A refusal is left in only where the file does not say what the question
+     * needs.** Two cases, and neither is a disagreement:
+     *
+     * - The question's identifier is **not defined in the file** and nothing
+     *   here answers to it or to its name. Decision 34 leaves a built-in and
+     *   *Site defaults* undefined on purpose, to be found by their derived
+     *   identifier on the far side, so in practice this is a question built on
+     *   a built-in that this site has **deleted** -- which the library page's
+     *   *Reinstall built-in types* puts right. It is also an old 6.0 file from
+     *   before the chain was carried, or one edited by hand.
+     * - An **ancestor of a prototype that has to be created** is neither in the
+     *   file nor here. Rooting the orphan instead would silently change what
+     *   every question beneath it resolves to. Asked only of the definitions
+     *   that will actually be created: one adopted from this library brings its
+     *   own ancestry with it, so the file's account of it is irrelevant.
+     *
+     * Everything is empty for a file carrying no identifier at all -- a
+     * CodeRunner 5 file, or a course archive full of legacy prototype
+     * questions. Those resolve by name after the prototype sweep, exactly as
+     * they always have, and refusing them here would break every such import.
      *
      * Each message is raised once per file, however many questions share the
      * chain that provoked it.
@@ -357,41 +380,45 @@ class chain_transport {
         $courseid = self::target_courseid($format);
         $repo = new prototype_repository();
         $chain = $qo->prototypechain ?? [];
+        $name = (string) ($qo->coderunnertype ?? '');
+
+        // Step 1. Found here, by identifier or by name: nothing more to ask.
+        $found = self::resolve_locally($uuid, $name, $courseid, $repo);
+        if ($found !== null) {
+            $warning = $found['byname']
+                ? get_string('importprototypebyname', 'qtype_coderunner', (object) [
+                    'name' => $found['prototype']->name,
+                    'incoming' => $uuid,
+                    'local' => $found['prototype']->uuid,
+                ])
+                : self::leaf_differs($uuid, $chain, $found['prototype'], $repo);
+            if ($warning !== null) {
+                $report['warnings'][] = $warning;
+            }
+
+            return self::only_new($report, self::state_for($format));
+        }
+
         $carried = [];
         foreach ($chain as $definition) {
             $carried[$definition->uuid] = true;
         }
 
-        if (!isset($carried[$uuid])
-                && $repo->find_one_by_uuid($uuid, $courseid) === null
-                && $repo->find_by_name_for_course((string) $qo->coderunnertype, $courseid) === null) {
-            $report['refusals'][] = get_string(
-                'importmissingprototype',
-                'qtype_coderunner',
-                $qo->coderunnertype
-            );
+        // Step 3, taken before step 2 because it is the cheaper test: the file
+        // does not define the prototype and this site does not have it, so
+        // there is nothing to create and nothing to adopt.
+        if (!isset($carried[$uuid])) {
+            $report['refusals'][] = get_string('importmissingprototype', 'qtype_coderunner', $name);
+
+            return self::only_new($report, self::state_for($format));
         }
 
+        // Step 2. The chain will be built, so each prototype that has to be
+        // created needs its parent.
         foreach ($chain as $definition) {
-            $here = $repo->find_one_by_uuid($definition->uuid, $courseid);
-            if ($here !== null) {
-                $differs = self::differing_settings($definition, $here, $repo);
-                if ($differs !== null) {
-                    $report['warnings'][] = $differs;
-                }
+            if (self::resolve_locally($definition->uuid, $definition->name, $courseid, $repo) !== null) {
                 continue;
             }
-
-            $samename = $repo->find_by_name_for_course($definition->name, $courseid);
-            if ($samename !== null) {
-                $report['refusals'][] = get_string('importprototypenameclash', 'qtype_coderunner', (object) [
-                    'name' => $definition->name,
-                    'incoming' => $definition->uuid,
-                    'local' => $samename->uuid,
-                ]);
-                continue;
-            }
-
             if (!self::parent_is_available($definition, $carried, $courseid, $repo)) {
                 $report['refusals'][] = get_string('importprototypenoancestor', 'qtype_coderunner', (object) [
                     'name' => $definition->name,
@@ -404,13 +431,101 @@ class chain_transport {
     }
 
     /**
+     * The local prototype a question or a definition should use, or null.
+     *
+     * **The one resolution order, asked by both the report and the apply**, so
+     * that what the preview refuses and what the save does cannot disagree.
+     * Narrowest first:
+     *
+     * 1. **this course's own prototype of that identifier**, then the site's,
+     *    which is {@see prototype_repository::find_in_scope_by_uuid()};
+     * 2. **a prototype of that name**, in this course or at site scope, which
+     *    is the namespace a question actually resolves in.
+     *
+     * **Scope-strict on purpose.** `find_one_by_uuid()` has a third step --
+     * the lowest-id match *anywhere on the site* -- which is right for a
+     * restore, where adopting an existing copy beats proliferating them, and
+     * wrong here. It is what pointed a question imported into one course at a
+     * prototype belonging to another, found on this site on 10 December: the
+     * question then tracked a different course's edits, and would have been
+     * broken outright by that course's deletion, since decision 35 deletes a
+     * course's prototypes with it. A question may only use what its own course
+     * can see, which is its course and the site.
+     *
+     * **The name is a fallback, not a second identifier**, and it is here
+     * because a mismatch of identifiers between two sites carries no
+     * information: a non-builtin prototype's identifier is minted where it is
+     * created, so two sites that each imported the same distributed prototype
+     * into CodeRunner 5 and migrated it can never agree about it (decision
+     * 37). Resolving by name is what CodeRunner 5 did for every question, and
+     * what the author asked for here.
+     *
+     * @param string $uuid the identifier to look for.
+     * @param string $name the name to fall back to, or '' for none.
+     * @param int $courseid the course being imported into.
+     * @param prototype_repository $repo the repository to read through.
+     * @return array{prototype: prototype, byname: bool}|null the prototype and
+     *      how it was found, or null if this scope has neither.
+     */
+    private static function resolve_locally(
+        string $uuid,
+        string $name,
+        int $courseid,
+        prototype_repository $repo
+    ): ?array {
+        $here = $repo->find_in_scope_by_uuid($uuid, $courseid);
+        if ($here !== null) {
+            return ['prototype' => $here, 'byname' => false];
+        }
+
+        $here = $name === '' ? null : $repo->find_by_name_for_course($name, $courseid);
+
+        return $here === null ? null : ['prototype' => $here, 'byname' => true];
+    }
+
+    /**
+     * The settings warning for the question's own prototype, if the file
+     * defined it.
+     *
+     * Only the leaf is compared. An ancestor's settings are not this question's
+     * business once its own prototype has been found here: it resolves through
+     * the local chain, so a difference further up describes a tree it is not
+     * in. Null where the file carried no definition for the leaf, which is a
+     * built-in and has nothing to compare.
+     *
+     * @param string $uuid the question's prototype identifier.
+     * @param array $chain the definitions the file carried.
+     * @param prototype $here the local prototype it resolved to.
+     * @param prototype_repository $repo the repository to read through.
+     * @return string|null the warning, or null if there is nothing to say.
+     */
+    private static function leaf_differs(
+        string $uuid,
+        array $chain,
+        prototype $here,
+        prototype_repository $repo
+    ): ?string {
+        foreach ($chain as $definition) {
+            if ($definition->uuid === $uuid) {
+                return self::differing_settings($definition, $here, $repo);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Whether a definition's parent can be found, or it has none.
      *
      * The three routes a parent can arrive by, and no fourth: another
      * definition in the same file, *Site defaults* by its flag -- the only
      * thing about it that crosses a site boundary, since each site's copy has
-     * its own random uuid -- and any local prototype by uuid, which is how a
-     * built-in is found.
+     * its own random uuid -- and a local prototype **in this scope** by uuid,
+     * which is how a built-in is found.
+     *
+     * Asked only of the definitions that will actually be created: see
+     * {@see import_report()}. One adopted from this library brings its own
+     * ancestry, so the file's account of its parent is irrelevant.
      *
      * @param object $definition the definition whose parent is wanted.
      * @param array $carried uuid to true, for every definition in the file.
@@ -434,7 +549,7 @@ class chain_transport {
             return $repo->site_defaults() !== null;
         }
 
-        return $repo->find_one_by_uuid($definition->parentuuid, $courseid) !== null;
+        return $repo->find_in_scope_by_uuid($definition->parentuuid, $courseid) !== null;
     }
 
     /**
@@ -527,31 +642,50 @@ class chain_transport {
     }
 
     /**
-     * The local id of the prototype a question imported by uuid should use.
+     * The local id of the prototype an imported question should use.
      *
-     * Adopt a prototype already here with that uuid; otherwise create what the
-     * file defined, parents before children. Null means the file cannot be
-     * honoured: the caller falls back to the name in `coderunnertype`, which is
-     * how a CodeRunner 5 file and a pre-uuid CodeRunner 6 file both resolve.
+     * **{@see resolve_locally()}'s order, and a match ends it**: this course's
+     * own prototype of that identifier, then the site's, then one of that name
+     * in either scope. Only when none of those answers is the carried chain
+     * built, adopting each layer this library already has and creating the
+     * rest, parents before children.
+     *
+     * Null means the file cannot be honoured at all: the caller records the
+     * question as broken and asks for the prototype sweep. A file carrying no
+     * identifier never reaches here, and resolves by name as it always has.
+     *
+     * **The adoptions are recorded under the identifier the *file* used**, not
+     * the local one, which is what lets a child created a moment later hang
+     * from the layer that was adopted for its parent rather than being rooted.
+     * It matters more than it used to, now that a layer can be adopted by name
+     * and so under an identifier the file never mentioned.
      *
      * @param string $uuid the prototype the question names.
      * @param array $chain the definitions it carried, root first.
      * @param int $courseid the course being imported into.
+     * @param string $name the question's `coderunnertype`, for the name
+     *      fallback. Defaults to none, which leaves the lookup on identifiers
+     *      alone.
      * @return int|null the prototype's local id, or null if there is none.
      */
-    public static function adopt_or_create(string $uuid, array $chain, int $courseid): ?int {
+    public static function adopt_or_create(
+        string $uuid,
+        array $chain,
+        int $courseid,
+        string $name = ''
+    ): ?int {
         $repo = new prototype_repository();
 
-        $existing = $repo->find_one_by_uuid($uuid, $courseid);
-        if ($existing !== null) {
-            return $existing->id;
+        $found = self::resolve_locally($uuid, $name, $courseid, $repo);
+        if ($found !== null) {
+            return $found['prototype']->id;
         }
 
         $created = [];
         foreach ($chain as $definition) {
-            $here = $repo->find_one_by_uuid($definition->uuid, $courseid);
+            $here = self::resolve_locally($definition->uuid, $definition->name, $courseid, $repo);
             $created[$definition->uuid] = $here !== null
-                ? $here->id
+                ? $here['prototype']->id
                 : self::create_from_definition($definition, $created, $courseid, $repo);
         }
 
@@ -562,10 +696,13 @@ class chain_transport {
      * Create one prototype from the definition a file carried.
      *
      * The same four routes to a parent as a restore uses, narrowest first: one
-     * created earlier in this chain, *Site defaults* by its flag, a built-in or
-     * other local prototype by uuid, and failing all three a root -- which
-     * leaves the chain shorter than it was rather than failing, the same
-     * degradation a missing prototype has always produced.
+     * created *or adopted* earlier in this chain, *Site defaults* by its flag,
+     * a built-in or other local prototype in this scope by uuid, and failing
+     * all three a root -- which leaves the chain shorter than it was rather
+     * than failing, the same degradation a missing prototype has always
+     * produced. In an import the first route is the usual one and the fourth is
+     * unreachable, because {@see import_report()} refuses a file whose
+     * ancestor is neither carried nor here before anything is written.
      *
      * **Public because both import doors use it** (decision 36): this one,
      * where a question's file carried a prototype it needs, and the manager's
@@ -596,7 +733,7 @@ class chain_transport {
             $parentid = $repo->site_defaults()?->id;
         }
         if ($parentid === null && $definition->parentuuid !== '') {
-            $parentid = $repo->find_one_by_uuid($definition->parentuuid, $courseid)?->id;
+            $parentid = $repo->find_in_scope_by_uuid($definition->parentuuid, $courseid)?->id;
         }
 
         $prototype = $repo->restore_prototype(
