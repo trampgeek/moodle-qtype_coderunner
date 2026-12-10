@@ -25,6 +25,7 @@
 namespace qtype_coderunner\v6;
 
 use local_coderunner_manager\prototype;
+use local_coderunner_manager\prototype_candidates;
 use local_coderunner_manager\prototype_installer;
 use local_coderunner_manager\prototype_repository;
 
@@ -258,7 +259,10 @@ class prototype_import {
      * type. So an unanswered or unrecognised name match writes nothing, and
      * the safe reading of silence differs between the two for the same reason
      * the question is asked at all.
-
+     *
+     * **And an answer outside {@see allowed_choices()} is not acted on**, so
+     * a posted *add a version* for a prototype this user may not write to
+     * falls back to the default rather than being honoured.
      *
      * Whatever is chosen, the uuid is mapped to the row that ends up holding
      * the file's content, so that a child later in the same file hangs from
@@ -283,7 +287,10 @@ class prototype_import {
     ): void {
         $default = self::default_choice($entry);
         $choice = $choices[$definition->uuid] ?? $default;
-        if (!in_array($choice, self::CHOICES, true)) {
+        // Against the answers this collision may be given rather than against
+        // every answer there is, so that an answer the page never offered
+        // cannot be posted into effect.
+        if (!in_array($choice, self::allowed_choices($entry), true)) {
             $choice = $default;
         }
 
@@ -325,6 +332,25 @@ class prototype_import {
     }
 
     /**
+     * The answers this collision may be given, in the order they are offered.
+     *
+     * All three, less *add a version* where the prototype the file matched is
+     * not this user's to write to: see {@see classify()}. Asked by the preview
+     * as well as by {@see apply_choice()}, so that what the page offers and
+     * what an apply will act on are one list rather than two.
+     *
+     * @param array $entry the plan entry.
+     * @return string[] CHOICE_ constants.
+     */
+    public static function allowed_choices(array $entry): array {
+        if (!empty($entry['mayversion'])) {
+            return self::CHOICES;
+        }
+
+        return [self::CHOICE_SKIP, self::CHOICE_FRESH];
+    }
+
+    /**
      * The answer one collision takes if the author gives none.
      *
      * Asked by the preview as well as by {@see apply_choice()}, so that the
@@ -336,7 +362,9 @@ class prototype_import {
      * @return string one of the CHOICE_ constants.
      */
     public static function default_choice(array $entry): string {
-        return empty($entry['matchedbyname']) ? self::CHOICE_VERSION : self::CHOICE_SKIP;
+        return empty($entry['matchedbyname']) && in_array(self::CHOICE_VERSION, self::allowed_choices($entry), true)
+            ? self::CHOICE_VERSION
+            : self::CHOICE_SKIP;
     }
 
     /**
@@ -460,6 +488,7 @@ class prototype_import {
             'action' => self::CREATE,
             'builtin' => false,
             'matchedbyname' => false,
+            'mayversion' => true,
             'freshname' => null,
             'reason' => null,
         ];
@@ -492,6 +521,20 @@ class prototype_import {
         $entry['localversion'] = $here->currentversion?->version;
         $entry['name'] = $here->name;
         $entry['builtin'] = (bool) $here->builtin;
+        // Both lookups reach beyond the scope being imported into, because
+        // both have to: a name is unique across a course and the site taken
+        // together, and a question in a course resolves a site prototype as
+        // readily as its own. So the match may be a prototype this user
+        // cannot write to -- a site prototype, reached from a course import by
+        // a teacher holding `qtype/coderunner:management` in that course
+        // alone. Design section 8 reserves a site prototype to an
+        // administrator whatever the capability says, which the editor
+        // enforces through `may_edit()`; asked here in the same way, so that
+        // this page and the editor cannot disagree about one prototype. Where
+        // it says no, *add a version* is not among the answers offered and is
+        // not acted on if it is posted anyway; importing the content as a
+        // separate question type of the author's own is still open to them.
+        $entry['mayversion'] = prototype_candidates::may_edit($here);
 
         if (prototype_installer::is_stock_copy($here)) {
             // A stock copy, which an import cannot be laid over. Reached two

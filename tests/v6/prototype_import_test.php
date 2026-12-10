@@ -322,6 +322,75 @@ final class prototype_import_test extends \advanced_testcase {
         );
     }
 
+    /**
+     * A site prototype is not a teacher's to add a version to.
+     *
+     * Both lookups reach site scope from a course import, because both have
+     * to: a name is unique across a course and the site together, and a
+     * question in a course resolves a site prototype as readily as its own.
+     * So the match may be a prototype the author may not write to -- design
+     * section 8 reserves a site prototype to an administrator whatever the
+     * capability says, which is what `may_edit()` enforces for the editor.
+     * *Add a version* is then not among the answers, and is not acted on if
+     * it is posted anyway; importing it as a question type of their own is.
+     */
+    public function test_a_teacher_may_not_version_a_site_prototype(): void {
+        // Exported from somewhere else, so its identity is one this site has
+        // never seen, and named as a site prototype here.
+        $theirs = $this->repo->create(
+            'sitewide',
+            $this->courseid,
+            new override_set(['template' => 'AS EXPORTED'], 'sitewide')
+        );
+        $xml = prototype_export::file($theirs, $this->repo);
+        $fileuuid = $theirs->uuid;
+        $this->repo->delete($theirs);
+
+        $sitecopy = $this->repo->create(
+            'sitewide',
+            (int) SITEID,
+            new override_set(['template' => 'AS IT IS HERE'], 'sitewide')
+        );
+
+        // An editing teacher, who holds `qtype/coderunner:management` in the
+        // course by archetype -- which is what the import page requires --
+        // and nothing at all at site level. That is the whole of the case.
+        $this->setUser($this->getDataGenerator()->create_and_enrol(
+            get_course($this->courseid),
+            'editingteacher'
+        ));
+        $this->assertTrue(
+            has_capability('qtype/coderunner:management', \context_course::instance($this->courseid)),
+            'The fixture is only a fixture if they may import into their own course.'
+        );
+        $this->assertFalse(
+            has_capability('qtype/coderunner:management', \context_system::instance()),
+            'And only if they hold nothing at site level.'
+        );
+
+        $entry = prototype_import::plan($xml, $this->courseid)['entries'][0];
+        $this->assertSame(prototype_import::VERSION, $entry['action']);
+        $this->assertFalse($entry['mayversion']);
+        $this->assertSame(
+            [prototype_import::CHOICE_SKIP, prototype_import::CHOICE_FRESH],
+            prototype_import::allowed_choices($entry),
+            'A version of a site prototype must not be among the answers offered.'
+        );
+
+        // Posted anyway, which is what the allowed list is checked against.
+        $done = prototype_import::apply($xml, $this->courseid, [$fileuuid => prototype_import::CHOICE_VERSION]);
+        $this->assertSame([], $done['versioned']);
+        $this->assertSame(['sitewide'], $done['skipped']);
+        $this->assertSame(
+            'AS IT IS HERE',
+            $this->repo->chain_for($sitecopy->id)->resolve()->get('template'),
+            'The site prototype has to be exactly as it was.'
+        );
+
+        // And the answer that is theirs to make still works.
+        $done = prototype_import::apply($xml, $this->courseid, [$fileuuid => prototype_import::CHOICE_FRESH]);
+        $this->assertSame(['sitewide (2)'], $done['fresh']);
+    }
 
     /**
      * A question file is refused rather than quietly read as a library.

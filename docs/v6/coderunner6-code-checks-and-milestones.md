@@ -2745,6 +2745,17 @@ Open:
     6.0-authored prototypes of one name genuinely can be unrelated; the beta is already deployed; and
     a prototype that came from migration is not reliably distinguishable afterwards.
 
+    **One capability hole was closed with it, and it predates this change.** Both lookups reach site
+    scope from a course import -- `find_in_scope_by_uuid()` tries `[$courseid, SITEID]`, and a name is
+    unique across a course and the site taken together -- so the prototype matched may be a site
+    prototype, which section 8 reserves to an administrator whatever the capability says. `import.php`
+    tests `is_siteadmin()` only when the *import* is at site scope, so a teacher holding
+    `qtype/coderunner:management` in one course could already add a version to a site prototype
+    through the uuid path, and the name fallback would have widened that. The plan now asks
+    `prototype_candidates::may_edit()` of the matched row -- the same question the editor asks, so the
+    page and the editor cannot disagree -- and where it says no, *add a version* is neither offered nor
+    acted on if posted. The other two answers are untouched.
+
 Decision 7, below, is retained for its analysis.
 
 7. **~~Does 6.0 pin attempts to prototype versions?~~** Settled as decision 11: no.
