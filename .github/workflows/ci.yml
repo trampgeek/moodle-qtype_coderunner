@@ -240,6 +240,24 @@ jobs:
         if: ${{ always() }}
         run: moodle-plugin-ci phpunit
 
+      # The prototype manager's own suite, which nothing else runs. Its
+      # repository has no workflow at all, and `moodle-plugin-ci phpunit` runs
+      # only the plugin under test, so until this step its 225 tests were
+      # checked on a developer's machine and nowhere else. The testing belongs
+      # here by design -- CodeRunner owns the testing, and the manager is a
+      # support library that is a separate plugin only because Moodle requires
+      # it to be -- which is also why its Behat coverage is in this plugin's
+      # tests/behat.
+      #
+      # Core's phpunit rather than moodle-plugin-ci's, because that command
+      # runs the plugin it was installed with. The suite name is the one
+      # Moodle's own phpunit.xml generates for any plugin with a tests
+      # directory, and `install` above has already initialised the environment.
+      - name: PHPUnit tests (prototype manager)
+        if: ${{ always() }}
+        working-directory: moodle
+        run: vendor/bin/phpunit --no-coverage --testsuite local_coderunner_manager_testsuite
+
       - name: Behat features
         if: ${{ always() }}
         # A healthy row takes about 50 minutes. The ceiling is for a row that
