@@ -419,6 +419,17 @@ class chain_transport {
             if (self::resolve_locally($definition->uuid, $definition->name, $courseid, $repo) !== null) {
                 continue;
             }
+            // Created, so its identifier may collide with one held in a course
+            // this scope cannot see; the copy then takes a fresh identifier and
+            // is a question type of its own (decision 40). Said, because it
+            // means a later release of the original will not reach this copy.
+            $holders = $repo->find_by_uuid($definition->uuid);
+            if ($holders) {
+                $report['warnings'][] = get_string('importprototypeforked', 'qtype_coderunner', (object) [
+                    'name' => $definition->name,
+                    'holder' => reset($holders)->name,
+                ]);
+            }
             if (!self::parent_is_available($definition, $carried, $courseid, $repo)) {
                 $report['refusals'][] = get_string('importprototypenoancestor', 'qtype_coderunner', (object) [
                     'name' => $definition->name,
@@ -739,7 +750,7 @@ class chain_transport {
         $prototype = $repo->restore_prototype(
             (object) [
                 'name' => $definition->name,
-                'uuid' => $definition->uuid,
+                'uuid' => self::identifier_for_new_copy($definition->uuid, $repo),
             ],
             [[
                 'version' => 1,
@@ -759,6 +770,41 @@ class chain_transport {
         self::write_files($prototype, $definition->files, $repo);
 
         return $prototype->id;
+    }
+
+    /**
+     * The identifier a newly created copy should carry.
+     *
+     * The file's own, unless this site already has a prototype holding it, in
+     * which case a fresh one -- because **an identifier names one prototype per
+     * site** (decision 40). Both import doors pass through here, and this is
+     * the door at which a second holder would otherwise be created: the
+     * manager's import looks for a match only in the scope it is importing
+     * into, deliberately, so it cannot see a prototype of that identifier in
+     * another course and would copy the identifier along with the content.
+     *
+     * **A copy with a fresh identifier is a different question type**, which is
+     * what it in fact becomes: the two can be versioned apart from that moment,
+     * and nothing can tell afterwards which was which. A later release of the
+     * original will therefore no longer reach this copy by identifier -- it
+     * reaches it by name, or arrives as a further type. That is a consequence
+     * worth telling the author about, which is why both doors report it rather
+     * than only doing it ({@see prototype_import::classify()} and
+     * {@see import_report()}).
+     *
+     * Nothing is lost by the change. Questions and child prototypes refer to a
+     * prototype by its database id, so none of them notices.
+     *
+     * @param string $uuid the identifier the file carried.
+     * @param prototype_repository $repo the repository to look in.
+     * @return string the identifier to create the copy with.
+     */
+    public static function identifier_for_new_copy(string $uuid, prototype_repository $repo): string {
+        if ($uuid === '' || !$repo->find_by_uuid($uuid)) {
+            return $uuid;
+        }
+
+        return \core\uuid::generate();
     }
 
     /**

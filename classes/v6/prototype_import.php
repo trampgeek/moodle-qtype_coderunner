@@ -489,6 +489,7 @@ class prototype_import {
             'builtin' => false,
             'matchedbyname' => false,
             'mayversion' => true,
+            'forkedfrom' => null,
             'freshname' => null,
             'reason' => null,
         ];
@@ -513,6 +514,18 @@ class prototype_import {
         }
 
         if ($here === null) {
+            // Nothing here answers to this prototype, so it will be created --
+            // but its identifier may still be held by a prototype in a course
+            // this scope cannot see, and an identifier names one prototype per
+            // site (decision 40). The copy then takes a fresh identifier and
+            // becomes a question type of its own, which the author is told
+            // because it means a later release of the original will no longer
+            // reach this copy by identifier.
+            $holders = $repo->find_by_uuid($definition->uuid);
+            if ($holders) {
+                $entry['forkedfrom'] = reset($holders);
+            }
+
             return $entry;
         }
 

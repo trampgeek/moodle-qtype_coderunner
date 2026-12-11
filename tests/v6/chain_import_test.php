@@ -348,10 +348,18 @@ final class chain_import_test extends \advanced_testcase {
             (int) $this->repo->get_or_fail($used)->courseid,
             "The question's prototype has to live in the course it was imported into."
         );
+        // Its own copy, but with an identifier of its own: a second holder of
+        // one identifier is what decision 40 forbids, so the copy is a
+        // question type in its own right from the moment it is made.
         $this->assertCount(
-            2,
+            1,
             $this->repo->find_by_uuid($prototype->uuid),
-            'Each course gets its own copy, exactly as the manager\'s import gives it one.'
+            'The original must remain the only prototype with its identifier.'
+        );
+        $this->assertNotSame(
+            $prototype->uuid,
+            $this->repo->get_or_fail($used)->uuid,
+            "The copy needs an identifier of its own."
         );
     }
 
@@ -592,6 +600,47 @@ final class chain_import_test extends \advanced_testcase {
             "The site's own prototype is still the one used."
         );
         $this->assertStringContainsString('filebearing_type', $this->notifications());
+    }
+
+    /**
+     * A prototype whose identifier is already on the site arrives as a type of
+     * its own, with a fresh identifier.
+     *
+     * Decision 40: an identifier names one prototype per site. This is the
+     * door that would otherwise create a second holder, because resolution
+     * looks only in the scope being imported into and so cannot see a
+     * prototype of that identifier in another course.
+     */
+    public function test_an_identifier_already_on_the_site_is_forked(): void {
+        $prototype = $this->repo->create(
+            'forked_type',
+            $this->sourcecourseid,
+            new override_set(['template' => 'SOURCE TEMPLATE'], 'forked_type')
+        );
+        $xml = $this->export($this->make_question($prototype->id, 'forked_type'));
+
+        $target = (int) $this->getDataGenerator()->create_course()->id;
+        [$imported] = $this->import($xml, $target);
+
+        $used = $this->prototypeid_of($imported);
+        $this->assertNotNull($used);
+        $created = $this->repo->get_or_fail($used);
+        $this->assertSame($target, (int) $created->courseid);
+        $this->assertNotSame(
+            $prototype->uuid,
+            $created->uuid,
+            'A second holder of one identifier is what the site-wide rule forbids.'
+        );
+        $this->assertCount(
+            1,
+            $this->repo->find_by_uuid($prototype->uuid),
+            'The original must remain the only prototype with its identifier.'
+        );
+        $this->assertStringContainsString(
+            'forked_type',
+            $this->notifications(),
+            'The author has to be told, since a later release will no longer reach the copy.'
+        );
     }
 
     /**

@@ -595,7 +595,16 @@ final class prototype_import_test extends \advanced_testcase {
             $this->repo->history($theirs->id),
             "The other course's prototype must be untouched."
         );
-        $this->assertCount(2, $this->repo->find_by_uuid($theirs->uuid), 'Each scope holds its own copy.');
+        // Each scope holds its own copy, and under decision 40 each copy holds
+        // its own identifier: one prototype per identifier per site.
+        $this->assertCount(
+            1,
+            $this->repo->find_by_uuid($theirs->uuid),
+            'The other course keeps sole possession of its identifier.'
+        );
+        $mine = $this->repo->find_by_name_for_course('base', $elsewhere);
+        $this->assertNotNull($mine, 'This scope still gets its own copy.');
+        $this->assertNotSame($theirs->uuid, $mine->uuid, 'With an identifier of its own.');
     }
 
     /**
