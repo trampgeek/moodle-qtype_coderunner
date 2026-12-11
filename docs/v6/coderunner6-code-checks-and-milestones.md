@@ -2930,8 +2930,32 @@ Open:
 
 40. **An identifier names one prototype per site, and a restore never adopts one across courses.**
     Taken with the author on 11 December, after a long argument in which two earlier proposals of
-    mine were abandoned. Nothing of it is built yet; this records the reasoning so that the code can
-    be checked against it.
+    mine were abandoned. **Built the same day**, in four commits: the name rule, the import doors'
+    fork, the restore rule, and the index with its repair script.
+
+    **What enforcing it found, which is the argument for enforcing it.** `split_builtin()` inserted
+    the stock copy carrying the built-in's identifier *before* reassigning the edited row's, so two
+    rows held one identifier for the rest of the transaction. The end state was always right, which
+    is why nothing had ever noticed -- and why reading the end state, as I did when I told the author
+    the split preserved uniqueness, was not enough. The index rejected the insert and twelve tests
+    went red at once. The fix is an ordering swap inside the existing transaction. A constraint that
+    finds a four-month-old latent fault on the day it is added has paid for itself.
+
+    **The repair is a script and not an upgrade step**, at the author's request: it makes one of two
+    copies a separate question type, which is a deliberate act and belongs to someone who can see
+    what they are agreeing to. `cli/make_uuids_unique.php` reports by default and changes nothing
+    without `--execute`. What the upgrade does is *refuse to proceed* when duplicates exist, naming
+    the script -- because an `ADD UNIQUE INDEX` that fails on its own stops the whole site and says
+    nothing about the remedy. Run on all three of the author's servers on 11 December: the two test
+    servers were clean, and this development site had one pair, `python3_scratchpad_old` in courses 6
+    and 27, from the author's own import testing.
+
+    **Two tests changed premise rather than being repaired.**
+    `test_finding_by_uuid_returns_every_copy` asserted that one identifier may have several holders,
+    which is what this outlaws; it now asserts the opposite and exercises both branches of
+    `identifier_for_new_copy()`. And the two tests of the repair itself drop the index first, which is
+    not a way round the constraint but the schema the repair exists for -- a site upgrading to the
+    release that adds it, which by definition does not have it yet.
 
     **The rules.**
 
