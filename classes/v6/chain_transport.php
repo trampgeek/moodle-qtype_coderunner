@@ -800,11 +800,7 @@ class chain_transport {
      * @return string the identifier to create the copy with.
      */
     public static function identifier_for_new_copy(string $uuid, prototype_repository $repo): string {
-        if ($uuid === '' || !$repo->find_by_uuid($uuid)) {
-            return $uuid;
-        }
-
-        return \core\uuid::generate();
+        return $repo->identifier_for_new_copy($uuid);
     }
 
     /**
