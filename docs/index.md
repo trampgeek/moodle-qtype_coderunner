@@ -259,12 +259,6 @@ semicolon-separated Jobe servers can also be specified for increased bandwidth;
 one is selected at random for each run.
 A [Docker Jobe server image](https://hub.docker.com/r/trampgeek/jobeinabox) is also available.
 
-As explained
-at the end of the section on installing CodeRunner from scratch, the initial
-configuration uses the Jobe server at the University of Canterbury. This is not
-suitable for production use. Please switch
-to using your own Jobe server as soon as possible. 
-
 There are three different ways to set up access to a Jobe server.
 
 1. Use a commercial service. A web search for an on-line Jobe server should find at least one or two commercial services that you can use for running all your CodeRunner tasks. These may give you free runs for low to moderate usage. 
@@ -316,38 +310,36 @@ options are:
 
 ### Running the unit tests
 
-If your Moodle installation includes the
-*phpunit* system for testing Moodle modules, you might wish to test the
-CodeRunner installation. Most tests require that at least python2 and python3
-are installed.
+If your Moodle installation includes the *phpunit* system for testing Moodle modules, you
+might wish to test the CodeRunner installation.
 
-Before running any tests you first need to copy the file
-`<moodlehome>/question/type/coderunner/tests/fixtures/test-sandbox-config-dist.php`
-to `<moodlehome>/question/type/coderunner/tests/fixtures/test-sandbox-config.php`,
-then edit it to set whatever configuration of sandboxes you wish to test,
-and to set the jobe host, if appropriate. You should then initialise
-the phpunit environment with the commands
+CodeRunner 6 has two test suites, because it is two plugins: the question type's own and the
+prototype manager's. Both are worth running, and the second is the quicker of the two.
+
+Tests that actually run code need a reachable Jobe server, named in a configuration file that
+you have to create. Copy
+
+    <moodlehome>/public/question/type/coderunner/tests/fixtures/test-sandbox-config-dist.php
+
+to `test-sandbox-config.php` beside it, and edit it to name your Jobe host. Tests needing a
+sandbox *skip* rather than fail when that file is absent or the server cannot be reached, so a
+run with no Jobe server reports a few dozen skipped tests and no failures.
+
+Initialise the phpunit environment, then run each suite:
 
     cd <moodlehome>
-    sudo php admin/tool/phpunit/cli/init.php
-
-You can then run the full CodeRunner test suite with one of the following two commands,
-depending on which version of phpunit you're using:
-
-    sudo -u www-data vendor/bin/phpunit --verbose --testsuite="qtype_coderunner test suite"
-
-or
-
-    sudo -u www-data vendor/bin/phpunit --verbose --testsuite="qtype_coderunner_testsuite"
+    sudo php public/admin/tool/phpunit/cli/init.php
+    sudo -u www-data vendor/bin/phpunit --testsuite="qtype_coderunner_testsuite"
+    sudo -u www-data vendor/bin/phpunit --testsuite="local_coderunner_manager_testsuite"
 
 If you're on a Red Hat or similar system in which the web server runs as
-*apache*, you should replace *www-data* with *apache.
+*apache*, you should replace *www-data* with *apache*.
 
-The unit tests will almost certainly show lots of skipped or failed tests relating
-to the various sandboxes and languages that you have not installed, e.g.
-the LiuSandbox, Matlab, Octave and Java. These can all be ignored unless you plan to use
-those capabilities. The name of the failing tests should be sufficient to
-tell you if you need be at all worried.
+Two things to know before reading the output. **A failure that names a sandbox or a language you
+have not installed can be ignored**; the test name says which. And **the environment has to be
+re-initialised whenever a plugin's version number changes**, which includes every CodeRunner
+upgrade: phpunit otherwise refuses to run at all, printing a few lines and exiting, which is
+easily mistaken for a pass.
 
 Feel free to [email the principal developer](mailto:richard.lobb@canterbury.ac.nz) if you have problems
 with the installation.
@@ -400,6 +392,10 @@ as a student submission is graded.
 
 Following through the grading process step by step:
 
+1. First the question's settings are resolved: it asks its question type for every setting it
+does not override itself, that type asks the type it was built on, and so on to *Site defaults*.
+This happens once, when the question is loaded, so what follows works from one settled set of
+values and never consults the question type again.
 1. For each of the test cases, the [Twig template engine](http://twig.sensiolabs.org/)
 merges the student's submitted answer with
 the question's template together with code for this particular test case to yield an executable program.
@@ -414,8 +410,9 @@ with a preliminary compilation step.
    "exact match" grader but other types are available.
 1. The output from the grader is a "test result object" which contains
    (amongst other things) "Expected" and "Got" attributes.
-1. The above steps are repeated for all testcases, giving an array of
-   test result objects (not shown explicitly in the figure).
+1. Every step from the Twig expansion onwards is repeated for all testcases, giving an
+   array of test result objects (not shown explicitly in the figure). The resolution of the
+   settings is not repeated: it happened once, before any of this.
 1. All the test results are passed to the CodeRunner question renderer,
    which presents them to the user as the Results Table. Tests that pass
    are shown with a green tick and failing ones shown with a red cross.
@@ -463,25 +460,29 @@ The above description is somewhat simplified, in the following ways:
 
 ## Question types
 
-CodeRunner supports a wide variety of question types and can easily be
-extended to support others. A CodeRunner question type is defined by a
-*prototype*, which specifies run time parameters like the execution
-language and sandbox and also the template that defines how a test program is built from the
-question's test-cases plus the student's submission.
+CodeRunner comes with question types for the common languages and ways of asking — write a
+function, write a program, write a class — and you can build your own on top of them whenever the
+built-in set does not say what you mean.
 
-Prototypes are not questions. They live in the prototype manager
-(*local_coderunner_manager*), which CodeRunner requires and which installs alongside it, and
-each question records *which* prototype it is built on. Every question asks its prototype for
-the value of each setting and overrides only what it needs; a prototype in turn may be built on
-another prototype, so a question's settings come from a *chain* that ends at the site-wide
-*Site defaults*. See [Prototypes and inheritance](#prototypes-and-inheritance) for what that
-means when you author a question, and
-[Creating your own question types](#creating-your-own-question-types) for how to make one.
+A question type is called a **prototype**, and it is where a question's settings come from: the
+language and sandbox to run in, the limits to run under, the grader to mark with, and the template
+that says how a runnable program is built from the student's answer and the question's test cases.
+Each question records which prototype it is built on and only the settings it wants different, so
+a prototype is the one place to change a compiler flag, a time limit or a style check for all the
+questions built on it.
 
-The prototype also
-defines whether the correctness of the student's submission is assessed by use
-of an *EqualityGrader*, a *NearEqualityGrader*, a *RegexGrader* or a
-*TemplateGrader*.
+A prototype is **not** a question, which is the one thing to unlearn if you are coming from
+CodeRunner 5. Prototypes live in the prototype manager, a companion plugin that CodeRunner
+installs alongside itself, rather than in a question bank — so there are no special questions to
+damage by accident, and no way to break a question type by duplicating or moving a question. A
+prototype may itself be built on another prototype, so a question's settings are resolved along a
+*chain* that ends at a single site-wide prototype called *Site defaults*.
+
+The rest of this chapter is about using the types you have; [Creating your own question
+types](#creating-your-own-question-types) is about making new ones.
+
+A question type also says how the correctness of a submission is judged, by naming one of four
+graders: an *EqualityGrader*, a *NearEqualityGrader*, a *RegexGrader* or a *TemplateGrader*.
 
  * The EqualityGrader expects
 the output from the test execution to exactly match the expected output
@@ -492,7 +493,7 @@ blank lines, or multiple spaces where only one was expected).
  * The RegexGrader takes the *Expected* output as a regular expression (which
 should not have PERL-type delimiters) and tries to find a match anywhere within
 the output. Thus for example an expected value of 'ab.*z' would match any output that contains the
-the characters 'ab' anywhere in the output and a 'z' character somewhere later.
+characters 'ab' anywhere in the output and a 'z' character somewhere later.
 To force matching of the entire output, start and end the regular expression
 with '\A' and '\Z' respectively. Regular expression matching uses MULTILINE
 and DOTALL options.
@@ -527,16 +528,49 @@ each test case or a *combinator template*, which has the ability to define a pro
 multiple test cases into a single run. Templates are explained in the [Templates](#templates)
 section.
 
+### Choosing the question type
+
+The first section of the question authoring form is headed **CodeRunner question type**, and
+choosing from it is the first thing to do when writing a question: everything below it is read
+from the type you choose, so the rest of the form is drawn afresh each time you change it.
+
+The menu is labelled *Question type* and its entries are grouped by where the type comes from —
+**This course** first, then **Site** — with each course's types indented under the type they were
+built on, so a family stays together. Beside each name is its one-line summary, which is what the
+type's author wrote to tell you when to use it.
+
+Three things sit around the menu:
+
+ * **A *From ... use ...* pair**, shown only when you can reach more than one library. The first
+   menu chooses a course, the second the type within it, so you can build a question on another
+   course's question type as readily as on your own. Which courses you are offered is not a
+   sharing setting that somebody has to switch on: you are offered a course if you may manage
+   CodeRunner questions in it, and every author is offered the site library. See
+   [Sharing a question type between courses](#sharing-a-question-type-between-courses), which has
+   a warning worth reading before you rely on it.
+ * **The chain**, in small grey type beside the menu, as `Site defaults › python3 ›
+   python3_scratchpad`. It reads left to right from the most general to the type you chose, and it
+   is the order in which the question's settings are resolved.
+ * **The *Question type details* panel**, collapsed below. It holds the documentation the type's
+   author wrote, and is the manual for the type you are about to use.
+
+**Changing either menu reloads the page.** This is deliberate rather than an accident of the
+form: the server works out afresh which settings the question inherits, what their values now
+are, which notes say where each came from, and even which editor the student answer box uses.
+Nothing you have typed is lost in the reload, and nothing is saved or validated by it either —
+the form comes back exactly as you left it, with the new type's values in the fields you have not
+overridden.
+
+Changing the type of a question that already exists is allowed and is the same mechanism: every
+field you have not overridden takes its value from the new type. To move *many* questions onto
+another type at once, do not edit them one by one — see
+[Moving questions to another question type](#moving-questions-to-another-question-type).
+
 ### Prototypes and inheritance
 
-Every CodeRunner question is built on a prototype, and the question form shows which one in the
-*Question type* menu at the top. Where more than one course's prototypes are available the menu
-is preceded by a *From ... use ...* pair, so you can take a type from your own course, from the
-site-wide library, or from another course that has shared one with you. Beside the menu is the
-chain the choice inherits through, and the *Question type details* panel below shows that type's
-documentation, written by whoever created it.
-
-Everything else on the form is a *setting*, and every setting has an **Inherit** checkbox:
+Every CodeRunner question is built on a prototype — the question type chosen in the section
+described above. Everything else on the form is a *setting*, and every setting has an **Inherit**
+checkbox:
 
  * Ticked, the question takes the value from its prototype — or from that prototype's parent, and
    so on up the chain — and the note beside the field says where it comes from, for example
@@ -601,7 +635,7 @@ on [Templates](#templates) for more details.
 
 ### Built-in question types
 
-The file `<moodlehome>/question/type/coderunner/db/builtin_PROTOTYPES.xml`
+The file `<moodlehome>/public/question/type/coderunner/db/builtin_PROTOTYPES.xml`
 holds the definitions of all the built-in question types. Installing CodeRunner, and every
 later upgrade, loads them into the prototype manager at *Site* scope, where they are available
 to every course on the site. They are marked as built-in, and each upgrade rewrites them, so
@@ -714,8 +748,9 @@ Built-in question types include the following:
 Other less commonly used built-in question types are:
 *nodejs*, *pascal\_program* and *pascal\_function*.
 
-As discussed later, this base set of question types can
-be customised or extended in various ways.
+This base set is a starting point rather than a fixed menu: see
+[Creating your own question types](#creating-your-own-question-types) for how to build your own on
+top of them.
 
 ### Some more-specialised question types
 
@@ -794,7 +829,7 @@ and run with the standard input defined in the testcase. The output returned
 from the sandbox is then matched against the expected output for the testcase,
 where a 'match' is defined by the chosen grader: an exact match,
 a nearly exact match or a regular-expression match. There is also the possibility
-to perform grading with the the template itself using a 'template grader';
+to perform grading within the template itself, using a 'template grader';
 this possibility is discussed later, in the section
 [Grading with templates](#grading-with-templates).
 
@@ -875,11 +910,12 @@ complete programs that gets run during a question submission.
 
 ### Combinator templates
 
-When customising a question you'll also find a checkbox labelled *Is combinator*.
-If this checkbox is checked the template is a *combinator template*. Such templates
+Beside the template, in the authoring form's *Template and result table* section, is a
+checkbox labelled *Is combinator*. If it is checked the template is a *combinator template*.
+Such templates
 receive the same Twig Context as per-test templates except that rather than a TEST
-variable they are given a TESTCASES variable. This is
-is a list of all the individual TEST objects. A combinator template is expected
+variable they are given a TESTCASES variable, which is a list of all the individual TEST
+objects. A combinator template is expected
 to iterate through all the tests in a single run, separating the output
 from the different tests with a special separator string, defined within the
 question authoring form. The default separator string is
@@ -1026,16 +1062,16 @@ like
     int sqr(int n) {
         // *** Replace this line with your code
 
-If you're a newcomer to customising templates or developing your own question type (see later),
-it is recommended that you start
+If you are new to writing templates, whether for one question or for a question type of your own
+(see later), it is recommended that you start
 with a per-test template, and move to a combinator template only when you're
 familiar with how things work and need the performance gain offered by a
 combinator template.
 
 ## Template debugging
 
-When customising question templates or developing new question types, it is
-usually helpful to check the *Template debugging* checkbox and to uncheck
+When writing a template, whether you are overriding one question's or writing a new question
+type's, it is usually helpful to check the *Template debugging* checkbox and to uncheck
 the *Validate on save* checkbox. Save your question, then preview it. Whenever
 you click the *Check* (or *Precheck* button, if it's enabled) you'll be shown
 the actual code that is sent to the sandbox. You can then copy that into your
@@ -1486,7 +1522,7 @@ not using "All or nothing" grading.
 
 The template variable `TESTCASES`, which is defined in the Twig context only when
 Twig is rendering a combinator template, is just a list of TEST objects, as
-explained earier.
+explained earlier.
 
 ### The Twig QUESTION variable
 
@@ -2196,14 +2232,14 @@ generate a valid JSON string, handling details like escaping of embedded
 newlines.
 
 In order to display the *comment* column in the output JSON,
-the 'Result columns' field of the question (in the 'customisation' part of
-the question authoring form) should include that field and its column header, e.g.
+the question's *Result columns* field, in the *Template and result table* section of the
+authoring form, should include that field and its column header, e.g.
 
     [["Expected", "expected"], ["Got", "got"], ["Comment", "comment"], ["Mark", "awarded"]]
 
 Note that the 'awarded' value, which is what is displayed in the 'Mark' column,
 is by default computed as the product of the
-faction and the number of marks allocated to the particular test case. You can
+fraction and the number of marks allocated to the particular test case. You can
 alternatively include an 'awarded' attribute in the JSON but this is not
 generally recommended; if you do this, make sure that you award a mark in the
 range 0 to the number of marks allocated to the test case.
@@ -2322,9 +2358,11 @@ each with the following fields (which include the actual test case data):
     extra         // Extra data for use by some templates
 
 
-A field called *result_columns* in the question authoring form can be used
-to control which of these fields are used, how the columns are headed and
-how the data from the field is formatted into the result table.
+The *Result columns* field, in the *Template and result table* section of the authoring form,
+controls which of these fields are used, how the columns are headed and how the data from each
+field is formatted into the result table. Like every other setting it is inherited from the
+question type until you untick *Inherit*, so a result table that suits a whole family of
+questions belongs on the type rather than on each question.
 
 By default the result table displays
 the testcode, stdin, expected and got columns, provided the columns
@@ -2399,13 +2437,19 @@ However, the Ace editor is always used for editing the template itself, unless
 turned off with the *Template uses ace* checkbox in the authoring
 form.
 
-The question author selects the required
-user interface via a dropdown menu in the customisation section of the question
-author form. The selection controls editing of the sample answer and answer
-preload fields of the authoring form and the student's answer in the live
-quiz. 
+The question author chooses the interface with the *Student answer UI* menu, in the
+*User interface and attachments* section of the authoring form. The choice governs the sample
+answer and answer preload fields on the authoring form itself as well as the student's answer box
+in the live quiz, so **changing the menu reloads the form** — the same reload that changing the
+question type performs, and for the same reason: which editor to draw is the server's decision,
+taken when the page is built.
 
-The available uesr interfaces are: Ace, Ace-gapfiller, Gapfiller, Graph,
+Like every other setting, the interface is inherited from the question type until you untick
+*Inherit* beside it. A question type written around a particular interface — the Scratchpad UI,
+say — therefore carries it to every question built on the type, which is where it belongs: an
+author writing such a question should not have to know which UI to pick.
+
+The available user interfaces are: Ace, Ace-gapfiller, Gapfiller, Graph,
 Scratchpad, Table, and HTML. The latter is a general-purpose UI that
 can be customised by question authors to provide almost any desired 
 look-and-feel for a question.
@@ -3111,15 +3155,55 @@ before.
 
 A prototype belongs either to a **course** or to the **site**.
 
- * A course prototype is offered to question authors in that course, and to any course whose
-   authors you let borrow from it — the question form's *From ... use ...* menus are how an
-   author reaches another course's library.
- * A site prototype is offered everywhere. Creating one needs site administrator rights, which is
-   deliberate: a site-wide question type is a commitment to every course on the site.
+ * A course prototype is offered to question authors in that course, and to anyone else who may
+   manage CodeRunner questions in that course — they reach it through the question form's
+   *From ... use ...* menus. Nobody has to switch sharing on; the capability *is* the sharing.
+ * A site prototype is offered to every author in every course. Creating one needs site
+   administrator rights, which is deliberate: a site-wide question type is a commitment to every
+   course on the site.
 
 Names are unique within a course taken together with the site library, so a course can have its
 own `python3_oop` even where another course has one too, and no course can shadow a site-wide
 name with a different meaning.
+
+### Sharing a question type between courses
+
+A question in course A can be built on a question type belonging to course B, and while both
+courses are on the same server this works exactly as you would expect: the questions resolve
+through B's copy, and improving it improves them.
+
+**Before you build a course's questions on another course's type, though, read this.** A
+cross-course dependency is the one relationship a Moodle course backup cannot describe. A backup
+of course A carries the *definition* of every type its questions need, including B's, but it
+cannot carry the fact that the definition belongs to another course on the server it came from —
+because the course it names may not exist on the server the backup is restored to, and course
+identity does not survive a site boundary.
+
+So what a restore does depends on where it lands:
+
+ * **Restoring onto the same site** — duplicating a course, or restoring one you have just
+   deleted — keeps the sharing. The type is recognised as the very row the backup was taken from,
+   and the restored questions point at it again.
+ * **Restoring onto a different site**, which includes moving a server, keeps the questions
+   working but **not the sharing**. The restored course is given *its own copy* of the type. Each
+   restored course that borrowed it gets a copy of its own, so three courses that shared a library
+   of 24 types arrive as three courses with 24 types each, and from that moment the copies are
+   separate question types that can be edited apart.
+
+A copy made that way says so: the prototype manager's library marks it *an independent copy of*
+whichever type it was copied from, because a later release or edit of the original will no longer
+reach it.
+
+**The recommendation that follows from this is simple: anything more than one course uses should
+be a site prototype.** Site-scope types are recognised on restore whatever site the backup lands
+on, so the sharing survives a server migration intact. Use a course-scope type for a course's own
+work, and ask an administrator to promote it to the site library when a second course wants it.
+
+If you find yourself on the far side of a migration with several copies of what used to be one
+type, nothing is broken and you can tidy up at your leisure: pick the copy to keep, move the other
+courses' questions onto it as described in
+[Moving questions to another question type](#moving-questions-to-another-question-type), and
+delete the copies that nothing depends on any more.
 
 ### Versions, drafts and publishing
 
@@ -3132,12 +3216,65 @@ changing under their authors until you publish.
 The version history is kept, with the commit message you gave, and an earlier version can be
 opened and republished. A long history can be trimmed from the management page.
 
+A draft is not only a safe place to park unfinished work; it is the way to find out what your
+change would do. The bulk tester has a *Test against prototype drafts* checkbox, which resolves
+every question against the unpublished draft of any type that has one and tells you how they
+would fare if you published it. Nothing is saved and no student sees anything: the draft stays
+unpublished and only that test run resolves against it. On a type that a few hundred questions
+depend on, this is the difference between publishing with confidence and publishing hopefully.
+
 ### Before you change a type: see what depends on it
 
 Each row in the library links to *What depends on this prototype*, which lists the questions by
 course and the child prototypes beneath it, with the caution that changing the prototype changes
 all of them. Deletion is guarded by the same counts: a prototype with questions or children
 cannot be deleted until they are moved, and *Site defaults* cannot be deleted at all.
+
+### Moving questions to another question type
+
+Sooner or later you will want a set of questions to use a different type from the one they were
+written on: you have split one type into two, or made your own child of a built-in, or come out
+of a server migration with two copies of what used to be one type. Editing the questions one at a
+time is not the way; the manager moves them in bulk.
+
+It starts from the page that already knows which questions are involved. Open *What depends on
+this* for the type you want to move questions **off**, and you will find a checkbox on each row:
+
+ * on the per-course summary, one checkbox per course, which means every question of that course
+   that uses this type;
+ * on a course's own list, one checkbox per question, for moving just a few.
+
+Tick what you want and press **Change the question type of the selected questions**. The next
+page asks which type to move them to — only types you may build questions on are offered, and a
+second menu lets you choose another course's library — and then shows you what the move will do
+before anything changes:
+
+ * how many questions will move, and from what to what;
+ * **what the move changes**: a table of the settings that resolve differently on the two types.
+   A question that overrides one of those settings itself is unaffected, since its own value wins
+   either way.
+
+Four things are worth knowing about what you are agreeing to.
+
+**Only questions that use the type directly are moved.** A question built on a *child* of the type
+you are moving away from is left alone, and the page says how many it withheld. Such a question
+is not "of this type" in any sense its author would recognise, and moving it would take it off the
+child they deliberately chose.
+
+**Every stored version of each question moves**, not only the current one, so no version is left
+behind pointing at the old type. Reviewing an old attempt resolves against the type as it is now,
+which it already did, so nothing a student or marker can see changes.
+
+**You need the rights in the questions' own course**, not in the type's. Managing the type that
+some questions happen to use is not permission to change those questions, so a course you cannot
+manage CodeRunner questions in is not offered for selection at all.
+
+**The preview is a warning, not a guarantee.** It can tell you which settings differ; it cannot
+tell you whether the questions still pass their tests, because that depends on what the code does
+on the sandbox. Run the bulk tester over the moved questions afterwards — which is the same advice
+as for any change to a widely used type.
+
+Once nothing depends on the old type any more, the library will let you delete it.
 
 ### Editing a built-in
 
@@ -3148,17 +3285,32 @@ not touch go on following the built-in. The manager offers *Split*, which does t
 prototype in its place and moves the questions onto it, so nothing that was working stops
 working.
 
-### Sharing a question type with another site
+### Sending a question type to another site
+
+This is the deliberate kind of sharing, as against the
+[within-a-site kind](#sharing-a-question-type-between-courses) that a backup cannot carry.
 
 A question export carries the chain the question needs: the prototypes it is built on travel in
 the same file, and the importing site adopts the ones it already has and creates the ones it has
-not. So sending somebody a question no longer means remembering to send its prototype as well.
+not. So sending somebody a question no longer means remembering to send its prototype as well,
+which in CodeRunner 5 was the commonest way for a shared question to arrive broken.
 
 The manager can also export and import a library of prototypes on its own, selected by checkbox,
 which is the way to hand a colleague a set of question types rather than a question that happens
-to use them. An import says what it will do before it does it: which prototypes already exist
-here, which will be created, and anything it refuses, such as a name already taken by an
-unrelated type.
+to use them. The file it writes can be imported by CodeRunner 5 as well as by 6.
+
+An import says what it will do before it does it, type by type: which are already here and will
+gain a new version, which will be created, which are unchanged, and anything it refuses. Two of
+its answers are worth recognising.
+
+ * **A type whose name you already use, but which is not the same type.** You are asked which it
+   is — the same question type arriving from elsewhere, or an unrelated one that happens to share
+   a name — because no import can tell from a name alone, and getting it wrong either overwrites
+   a colleague's work or litters the library with duplicates.
+ * **A type whose identifier this site already holds.** An identifier names one question type per
+   site, so the arriving copy is given one of its own and becomes a separate type: a later
+   release of the original will no longer update it. The import says so before it acts, and the
+   library's row says so afterwards.
 
 ### Prototype template parameters
 
@@ -3478,7 +3630,7 @@ include an error message in the stderr field.
 
 Other arguments to the ajax webservice call are:
 
- * `stdin`, which prides a fixed string to use as standard input by the code.
+ * `stdin`, which provides a fixed string for the code to read as standard input.
 
  * `files`, which is a JSON-encoded object that provides a map from a so-called 'filename'
    (the attribute name) to 'file contents' (the attribute value). Each attribute
@@ -3497,7 +3649,7 @@ Other arguments to the ajax webservice call are:
 There are several CodeRunner-related utility scripts available
  via the CodeRunner management page: 
 
-`<moodle_home>/question/type/coderunner/management.php`.
+`<moodle_home>/public/question/type/coderunner/management.php`.
 
 Teachers are able to run the scripts
 only within courses they can normally access; they must be logged into such
@@ -3524,6 +3676,11 @@ The scripts are:
     Each course/bank/category is displayed as a clickable link that then runs a script that
     tests the sample answers on all questions in that category, reporting
     all successes and failures.
+
+    It also offers a *Test against prototype drafts* checkbox, which answers the question an
+    author editing a widely used question type actually has: *if I published the draft I am
+    working on, would these questions still pass?* See
+    [Versions, drafts and publishing](#versions-drafts-and-publishing).
 
  1. *CodeRunner prototypes*
     The prototype manager: the library of question types, where they are created, edited and
@@ -3568,7 +3725,7 @@ The scripts are:
     allowing them to download a spreadsheet of all submissions to a selected quiz
     by all students. The downloaded spreadsheet is suitable for off-line analysis,
     and includes information not available in the exported Moodle responses
-    file, such as all intermediate submisssions and prechecks and the time of
+    file, such as all intermediate submissions and prechecks and the time of
     each such action.
 
     The download can be in either csv or excel format. The exported
@@ -3671,7 +3828,7 @@ text area inputs now have two modes:
 The following CodeRunner-related resources might be of interest to teachers and developers.
 
  * [The Ace inline filter](https://moodle.org/plugins/filter_ace_inline). This Moodle filter
-   allows teachers to insert "Try it!" boxes into most Moodle pages. These contain contain code
+   allows teachers to insert "Try it!" boxes into most Moodle pages. These contain code
    that students can run and experiment with directly in the web page. The code is executed using
    CodeRunner's sandbox web service.
 
