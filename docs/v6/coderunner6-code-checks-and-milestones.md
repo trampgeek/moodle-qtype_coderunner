@@ -17,7 +17,7 @@ Built and verified on the development site. Everything below is **committed and 
 **M5 has met its exit criteria as of 28 November.** All seven restore scenarios have a test, the two that must assert on the identity hash rather than on the restore completing do so, and the last divergence from design section 9 -- a question's prototype resolved through Moodle's id mapping rather than by uuid during the walk -- is closed. What is left of it is recorded under the milestone and is deliberate or the author's: one uncovered cross-site name collision, and what the prototype library's import preview should show. **The prototype-import collision dialogue was built on 29 November**, with an
 exportable built-in, the support-file comparison and a *Reinstall built-in types* action -- the
 whole of piece 6 of the library export/import strand, which is where it is recorded, along with
-the one rule in it that is mine rather than the author's and wants his ruling. **So what remains
+the one rule in it that is mine rather than the author's, **which the author ruled on on 8 December: option 3 stands** (see piece 6). **So what remains
 of 6.0 is M8 and M9.** M7's removal-inventory tail -- `update_question_types()`
 and the test helpers that needed it -- was done on 28 November, and with it the no-chain fallbacks
 and M7's one reserved decision; see M8's removal inventory. What is left of M8 is two scripts and
@@ -35,7 +35,7 @@ A null `templateparamslang` is deliberately recorded as the empty string rather 
 
 **What the fallbacks are really waiting for, which is not the form.** With the above, nothing in production reaches them: every loaded question has a chain, and the authoring form resolves through `resolve_settings_in_place()`. What is left is `tests/helper.php`, which builds its questions from the CodeRunner 5 prototype *questions* that `update_question_types()` installs, by calling `set_inherited_fields()` with the prototype row — so its questions carry a prototype object and no chain. Giving them one is not a matter of filling in `chainlayers`: `jobrunner` refuses to run a question that has neither a prototype id nor a prototype object, and a legacy prototype question's support files live in `qtype_coderunner/datafile` rather than in a prototype version's file area, so they cannot be named as a chain file area at all. The helper would need real prototypes in the manager — which is exactly what removing `update_question_types()` makes the manager's installer the only source of. So those rows of the removal inventory are one job, not two, and they want the same install-and-upgrade check. The table below is amended accordingly, and the comments in `question.php`, `question.php`'s docblocks and `jobrunner.php` now name the test helpers rather than the form.
 
-**Done, 13 November: `get_all_prototypes()` and `scripts/prototypeusage.php` are retired**, with their management card and four language strings. The script listed a context's CodeRunner 5 prototype questions and the questions using them, matched by `coderunnertype`, which is not what a migrated site holds; and the management page already links to the manager's library, whose per-prototype *What depends on this* page is what M6 built in its place. What went with the script was the list of actual questions, which decision 31 has since rebuilt in the manager as `questions.php`. What is still missing is the script's **course-wide** shape: every prototype of a course against its questions, in one table, reached without picking a prototype first. If that is wanted back it belongs in the manager, over `prototype_candidates`, and not in the question type.
+**Done, 13 November: `get_all_prototypes()` and `scripts/prototypeusage.php` are retired**, with their management card and four language strings. The script listed a context's CodeRunner 5 prototype questions and the questions using them, matched by `coderunnertype`, which is not what a migrated site holds; and the management page already links to the manager's library, whose per-prototype *What depends on this* page is what M6 built in its place. What went with the script was the list of actual questions, which decision 31 has since rebuilt in the manager as `questions.php`. What went with it was also the script's **course-wide** shape -- every prototype of a course against its questions, in one table, reached without picking a prototype first. **Not wanted back: the author's ruling on 9 December is that the manager's library view covers it more than adequately and is much more usable than the old script.** So this is not an outstanding task, and the retirement cost nothing.
 
 **Increment 2's deferred exit criterion is met**, on 12 November. A question was saved through the new form on `python3` — a prototype CodeRunner 5 also knows, through `BUILT_IN_PROTOTYPE_python3` — edited, and run. All 35 legacy columns the save path wrote match what the chain resolves to.
 
@@ -45,7 +45,7 @@ A null `templateparamslang` is deliberately recorded as the empty string rather 
 
 **This paragraph and the one above it were stale until 27 November**, still reporting the 15 November scores of *99 passing, 9 failing* while the entry under M7 increment 6 had been kept current all along. A reader who trusted the summary -- which is what a summary is for -- concluded the suite was still the outstanding long pole and said so to the author, who had spent a long time making it pass. The lesson is the obvious one: a progress headline that is only ever written once is worse than none, and the runner's own build directories (`$WORKSPACE/$BUILD_ID/pretty*.txt`) are the cheap check that settles it.
 
-**The outstanding verifier item is narrower than it reads, and the whole-site run has already been done.** M3's exit criterion was verification reporting zero differences across every question on the development site, and it was met on 5 November on freshly migrated data. What M7 left outstanding is the half of increment 2's criterion that needed a form: does a question saved through the **new form's save path** resolve identically? That is one question, not twelve thousand, and it is still outstanding — see M7.
+**The outstanding verifier item is narrower than it reads, and the whole-site run has already been done.** M3's exit criterion was verification reporting zero differences across every question on the development site, and it was met on 5 November on freshly migrated data. What M7 left outstanding is the half of increment 2's criterion that needed a form: does a question saved through the **new form's save path** resolve identically? That is one question, not twelve thousand. **Met on 12 November**, as the status paragraph above records: a question was saved through the new form on `python3`, and all 35 legacy columns the save path wrote match what the chain resolves to.
 
 **Two pieces of M5 have been pulled forward**, because the risk did not keep in either case and both are triggered by restoring an old course. A pre-6.0 question is now **converted as it is restored** rather than left for the migration task: the half-converted state it was left in does not read as *unconverted* but as *overrides nothing*, so the question kept its prototype's penalty regime, answer box size and the rest instead of its own, silently. And `/options/overrides` is excluded from the identity hash. Left in, it stopped a pre-6.0 backup matching anything on a 6.0 site, which duplicates every question restored — the mechanism that grew one site's bank to 560,000 questions. See M5, and decision 17, which it supersedes in part.
 
@@ -844,7 +844,7 @@ rather than taking the prototype's (`test_a_legacy_backup_keeps_each_questions_o
 because the conversion happens in the restore step instead. Recorded here for the author to
 contradict if he wanted it for something else.
 
-**Still outstanding beside M5:** the prototype *library* export and its import through the manager
+**~~Still outstanding beside M5~~, built on 29 November:** the prototype *library* export and its import through the manager
 (decision 32's "importing a newer release of a library updates each prototype with a matching
 identifier, after showing the author what will change"). That is design section 9's, assigned to
 no milestone. **The file format is now settled as decision 36** -- one file carrying both the
@@ -1194,7 +1194,7 @@ The work decomposes into five pieces, in this order:
    -- `single_button()` renders a form, so Cancel became a link styled as one -- and a built-in
    row says on screen that a new version splits it and keeps CodeRunner's copy as ` (stock) `.
 
-   **The one rule here that is mine rather than the author's, and the sub-decision it settles:**
+   **The one rule here that was mine rather than the author's, and the sub-decision it settles. Ruled on by the author on 8 December: it stands, with its consequence accepted -- a hand-imported release supersedes the author's own edit of a built-in, and "there's no loss of data and anyone who's a bit baffled about what happened can find the overridden version and restore it if that's what they wanted".**
    `prototype_import::local_copy_of()`. The uuid of a split built-in stays with the **stock** row,
    because that is how `install_builtins()` finds what to update, so a second import matches stock
    -- pristine content that no question resolves from -- and would split again. A newer release
@@ -1831,7 +1831,7 @@ The prototype picker with its grouping, and the capability check on save as well
 
     **Two faults in the verifier, which the run did find, and which the right run would have hit too.** A question CodeRunner 5 cannot resolve at all — every prototype made in the prototype editor is one, so every question saved through the new form on one is — was recorded as a *changed setting*, which says the migration altered a question it never ran on. There is one resolution there, not two, and nothing to compare; it is counted and named in its own category now. The marker was also a bare string where every other difference is a before-and-after pair, so printing it threw a TypeError and took the run's output and exit status with it. Both fixed, with a test. The three questions that exposed them are the three saved through the new form on 10 November, on `python3_function`.
 
-    **So increment 2's deferred exit criterion is still outstanding, and it is one question's worth of work.** It needs a question saved through the new form on a prototype that CodeRunner 5 *also* knows — a built-in such as `c_program` — so that both sides can resolve it; the three form-saved questions on the site are on a prototype that exists only in the manager. Saving one and re-running the script closes it.
+    **So increment 2's deferred exit criterion is one question's worth of work.** ~~Still outstanding.~~ **Met on 12 November**; see the status paragraph at the top. It needs a question saved through the new form on a prototype that CodeRunner 5 *also* knows — a built-in such as `c_program` — so that both sides can resolve it; the three form-saved questions on the site are on a prototype that exists only in the manager. Saving one and re-running the script closes it.
 
 5. ***Make prototype from this question***, the legacy prototype-question banner, and M7's share of the removal inventory below.
 
@@ -1960,7 +1960,7 @@ The prototype picker with its grouping, and the capability check on save as well
 
     1. **`prototype_versions.feature`** — *I must be able to change a prototype without disturbing live questions.* Save as draft, and a question still grades on the published version; publish, and the same question takes up the change; discard, and the published version is untouched; the waiting-draft banner names how many questions publishing would change, which is the *told what a change will break* journey above; a diff between two versions; a restore recorded as a new version. `draft_test.php` pins the repository, but *invisible until published* is a claim about two pages and an attempt.
     2. **`prototype_inheritance.feature`** — create a child through the manager's own action, override one field, and a question on the child inherits the rest; edit the parent and the child's question changes; the *Resolved* view names the layer each value came from. `make_prototype`'s second scenario comes at this from the question form; this comes from the manager and walks two levels.
-    3. **`prototype_dependants.feature`** — from the library, follow a prototype to its question list and see the questions of that type with the fields each overrides, **grouped by course**, which is the display the page passes through anyway; a prototype nothing uses shows `usagenodependants`; the usage report shows child prototypes as well as questions. Not the per-course visibility rule, which `usage_report_test.php` already pins in seven tests including the lumped rest.
+    3. ~~**`prototype_dependants.feature`**~~ — **not to be written: `prototype_usage_report.feature` covers it.** Its three live claims are each asserted there already -- following a prototype from the library to its question list and on into one course's questions, the `usagenodependants` message for a prototype nothing uses, and child prototypes appearing in the report beside questions. The fourth, "the questions of that type with the fields each overrides", describes a column `questions.php` does not have: the list names the question, its bank, and whether it depends directly or through a child. So there is nothing left for a separate feature to test. Not the per-course visibility rule either, which `usage_report_test.php` already pins in seven tests including the lumped rest.
     4. **`prototype_library.feature`** — sanity checks on the library page itself: a newly created prototype appears in the right place, indented under its parent, with the right course, version number, question count and summary. Cheap, and it is the page an author meets first.
     5. **`prototype_promotion.feature`** — *Make prototype from this question*, built as `prototype_promotion`, and *use a prototype from another course*, the picker's two-step no-submit path. Both are M7 increment 5 work with unit tests and no browser coverage, and the second is the one place the picker runs a capability check against a course the author is not in.
 
@@ -2276,6 +2276,62 @@ That leaves open question 24 -- the format the built-ins are defined in -- alrea
 `db/builtin_PROTOTYPES.xml` was rewritten as a prototype export on 29 November and installs
 identically (see piece 6 of the library strand). The warning against changing that format twice
 therefore applies to whatever pass eventually does the reshaping, not to this release.
+
+### M10. Help text and documentation, after 6.0
+
+Two jobs left over from the help-string pass of 1--4 December, both deferred deliberately and
+neither a blocker for 6.0. The pass itself is done: every control the form draws now has its own
+help string rather than borrowing the help of the CodeRunner 5 group it used to sit in, and the
+group strings -- `markinggroup`, `gradingcontrols`, `sandboxcontrols`, `languages`,
+`allowedfilenames`, `answerbox_group`, `uiparametergroup` and their `_help` partners -- are gone.
+
+**The inherited help text is verbose, and wants cutting back.** The Grading section's strings were
+rewritten in the pass; most of the rest were merely split off their old group and trimmed to the one
+control they now sit beside, which leaves CodeRunner 5's length and register intact. The clearest
+case is `templateparamslang_help`, which is the one string deliberately left shared: it is the help
+of the *Preprocessor* menu **and** of *Evaluate per student*, because Moodle allows one help button
+per form group and `templateparamsevalpertry` is a `perlayerwith` component of `templateparams`
+rather than a field the form draws on its own. A per-control string for it exists nowhere, and
+writing one would change nothing on screen; the text to trim is the shared one, which is eight
+paragraphs where three would do. `resultcolumns_help` and `hoisttemplateparams_help` are the next
+two.
+
+**The help links resolve to a version of the documentation -- mike, built on 4 December, with one
+step left that only `master` can take.** CodeRunner 5 and 6 will both be in use for at least a
+couple of years, so the documentation is published as two versions, each line deploying its own:
+`master` serves `/5.x/` and `Version6` serves `/6.x/`, with a version selector between them. The
+series rather than the release is the version name, so that a link in a help string survives a
+point release. The four documentation links in `lang/en/qtype_coderunner.php` now point at
+`/6.x/`, which retires the stopgap in `student_answer_ui_help` that pointed at `docs/index.md`
+on the `Version6` branch of GitHub.
+
+Three things settled it, all the author's on 4 December. The look of the published site may
+change, so the theme moves from `readthedocs` to `material`, which is what the workflow had been
+installing all along and what mike's version selector is built for. There is no separate
+`docs/v6/index.md` to reconcile: `docs/index.md` is already the 6.0 documentation on this branch
+and the 5.x documentation on `master`, so the per-branch split the author wanted already held, and
+the five documentation commits of 2 December are what made it so. And `docs/v6` keeps its contents
+but stops contributing: `mkdocs.yml` gains `exclude_docs: v6/`, because with no `nav:` mkdocs
+builds every file under `docs/` and generates the navigation from the file tree, so the design
+document, the implementation notes, this file and the mockups were all public pages with the home
+page's *Next* button pointing at this one. Verified by building: they are gone from the site and
+the three anchors the help strings need are present.
+
+**`Version6` is deliberately not yet a trigger of the workflow, and this is the step left.** Mike
+owns the whole layout of `gh-pages`, and the published site is still the flat unversioned build, so
+the first mike deploy has to be the one that establishes 5.x as the default version -- and only
+`master` can make it, because mike publishes the checkout it runs in. A deploy from `Version6`
+first would replace the live CodeRunner 5 site with a `/6.x/` directory and no default. So: give
+`master` the same `docs.yml` and `mkdocs.yml` and push it, which puts `/5.x/` up and points the
+root at it; check `coderunner.org.nz` still serves the 5.x documentation; then add `Version6` to
+the branches in `docs.yml`. The ordering is recorded in the workflow's own comments as well, since
+that is where someone will be standing when it matters.
+
+**One thing to check when the root is first redirected.** The CodeRunner 5 plugin in the wild has
+help strings linking to the bare site root with a fragment, as `.../moodle-qtype_coderunner/#grading-with-templates`.
+Mike puts a redirect at the root, and whether it carries the fragment through to `/5.x/` decides
+whether those links still land on their heading or merely on the top of the page. Worth loading
+one after the 5.x deploy.
 
 ## 5. Where each piece should live
 
@@ -2871,6 +2927,81 @@ Open:
     Eleven unit tests over `reparenter` passed throughout, because they exercise the class and never
     load the page. Worth remembering as the shape of this plugin's risk: the logic is testable in
     PHPUnit and the four scripts that drive it are not.
+
+40. **An identifier names one prototype per site, and a restore never adopts one across courses.**
+    Taken with the author on 11 December, after a long argument in which two earlier proposals of
+    mine were abandoned. Nothing of it is built yet; this records the reasoning so that the code can
+    be checked against it.
+
+    **The rules.**
+
+    - A prototype's uuid is **unique site-wide**, enforced by a unique index and not by convention.
+      Where a restore or an import would introduce a second row holding an identifier already on the
+      site, the new row takes a **fresh** identifier instead, and from that moment it is a different
+      question type -- which is what it in fact is, since the two can be versioned apart.
+    - A prototype's **name** is unique within the scope that can see it, which `name_clash()` already
+      enforces for a course plus the site and, for a site prototype, everywhere. One case is added:
+      when creating or importing into course C, a name is taken if any prototype of that name is
+      **referenced by a question in C's banks**, wherever that prototype lives. That is the case that
+      lets one course hold its own X while its questions use another course's X, and it is the state
+      a backup cannot represent.
+    - **On restore, a course-scope prototype is never adopted across courses.** Site scope adopts, as
+      before. A prototype the backup says belonged to the course being restored is created in it; one
+      the backup says it borrowed is created in it as well, as that course's own copy with a new
+      identifier.
+
+    **Why the capability gate was rejected.** Moodle's own answer to this problem is in
+    `restore_move_module_questions_categories` (`restore_stepslib.php:5569-5637`): it repoints a
+    question reference to the original bank when same-site and `mod/qbank:view` holds on it, and
+    otherwise copies, leaving the duplicates behind. Copying the rule looked attractive for a day. The
+    author killed it in one line: **full course restores are normally done by sysadmins, for whom
+    `may_use_course()` is not a meaningful question.** A site administrator holds every capability in
+    every course, so the gate is unconditionally true in exactly the case that matters -- a
+    whole-server migration -- and the rule degenerates to *always adopt*. Core gets away with it
+    because its gate is about a teacher restoring one activity, where it was never load-bearing.
+
+    **What replaced it.** The capability asks *may this user create this relation?* when the question
+    is *did this relation exist before?* -- and the backup already answers that, since the prototype
+    record carries the owning `courseid` from the source site. Using it makes the outcome a fact about
+    the backup rather than about who is restoring, which is the property the capability could never
+    have.
+
+    **The author's two corrections, which decided the shape.** First, **borrowing is not reflexive**:
+    an author in A may hold rights in B while nobody in B holds rights in A, so an ownership flip
+    during a restore does not merely move a relation, it can manufacture one in a direction no author
+    could have created. Second, **adoption is not forced by site-wide uniqueness** -- forking with a
+    fresh identifier preserves it equally. Both of my earlier proposals assumed otherwise.
+
+    **What this retires, which is the point of it.** The *unclaimed flag* and its claim pass, proposed
+    on 10 December and abandoned here. Ownership transfer between courses. Version reconciliation
+    across backups. Restore-order effects. Cross-course couplings manufactured by restore. And the
+    independent-importers hole, which has no fix under any adopting rule: a uuid on the target may
+    belong to a course that merely imported the same upstream file, and nothing can distinguish that
+    from a shared lineage, because course identity does not survive a site boundary.
+
+    **The cost, which is real and was accepted knowingly.** A whole-server restore of three courses
+    sharing a 24-prototype library leaves up to 72 rows and the sharing is gone. Rebuilding it is
+    bounded but not free: reparent each course's questions onto the copies to keep and delete the
+    rest, which is decision 39's tool and roughly two dozen operations per course, once, after a
+    server migration. Accepted on the author's grounds that sharing is not the norm, that custom
+    prototypes are not the norm for most sites, and that Moodle itself tolerates leftover copies
+    rather than reconciling them.
+
+    **This is also a correction of the implementation to the spec.** Section 9 already said a
+    prototype is adopted when one of its identifier is *available where the restored questions will
+    live*, which reads as scope. `find_one_by_uuid()`'s third step searches the whole site and so
+    exceeded it; the same step is what pointed an imported question at another course's prototype
+    (decision 38). What decision 38 says about restore relying on that looseness is narrowed by this:
+    the parent lookups during a restore may still want it, and whether it can go altogether is a
+    question for whoever implements this rather than one settled here.
+
+    **Not decided, deliberately.** No migration: this development site holds the only duplicated
+    identifier anybody knows of -- `python3_scratchpad_old`, course 27 at v3 and course 6 at v4, from
+    the author's own import testing -- and the other sites have had no significant prototype activity,
+    so the index is preceded by a one-row repair rather than by a migration. The wording of the
+    rename markers, and what the library page shows about forked and renamed prototypes, are settled
+    in principle -- a fork and a conflict rename must both be visible to a teacher rather than only
+    discoverable -- and unsettled in detail.
 
 Decision 7, below, is retained for its analysis.
 
