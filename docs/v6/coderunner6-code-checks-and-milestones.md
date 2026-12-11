@@ -3023,9 +3023,65 @@ Open:
     identifier anybody knows of -- `python3_scratchpad_old`, course 27 at v3 and course 6 at v4, from
     the author's own import testing -- and the other sites have had no significant prototype activity,
     so the index is preceded by a one-row repair rather than by a migration. The wording of the
-    rename markers, and what the library page shows about forked and renamed prototypes, are settled
+    rename markers, and what the library page shows about forked and renamed prototypes, were settled
     in principle -- a fork and a conflict rename must both be visible to a teacher rather than only
-    discoverable -- and unsettled in detail.
+    discoverable -- and left unsettled in detail. **Settled and built on 12 December**, as follows.
+
+    **A conflict rename on restore is marked with a word, not a number.** `python3 (restored)`,
+    through `name_for_restored_copy()`, with `free_name()`'s numeric suffix still the fallback for
+    the second restore of the same course. The restore is the one door at which nobody is watching
+    when the rename happens, so the name is the whole of what the library can say about it: an
+    author meeting `python3 (2)` is left to guess whether they made it. The manager's import keeps
+    the bare numeric suffix deliberately, because its preview shows the author the exact name the
+    copy will take *before* they agree to it, which is the telling a marker would otherwise supply.
+    `(stock)` is the precedent, and `backup_restore_test` already had a test asserting the old name,
+    so the change is one assertion rather than a new scenario.
+
+    **A fork has to be recorded, because nothing else can show it.** The identifier a forked copy
+    takes is random, so afterwards two rows of one name in two courses are indistinguishable from
+    two question types written independently -- and an identifier is not a thing a teacher can read
+    off a page anyway. So `local_coderunner_manager_prototypes` gains a nullable
+    `forkedfromuuid`: the identifier the row arrived with and could not keep. The library prints it
+    beside the name as *an independent copy of X in C*, in the muted-note idiom the remote-parent
+    note already uses, with the four-sentence consequence in a help icon rather than on the row.
+
+    **It is written inside `restore_prototype()`, which is the point of doing it there.** That
+    method is the one door every prototype created from another site's description passes through --
+    the course restore and both import doors, by way of `chain_transport::create_from_definition()`
+    -- and it already applied `free_name()`, so identity and naming are now decided in one place.
+    Both callers used to replace the uuid *before* calling, which left the displaced identifier
+    known only to the caller and so unrecorded; moving the rule inside makes an unrecorded fork
+    impossible rather than merely unlikely, and retires `chain_transport::identifier_for_new_copy()`,
+    which was a one-line wrapper. The repair script records it too: a row
+    `make_uuids_unique()` re-identifies is the same event arriving late.
+
+    **Not carried in a backup or an export**, which is the one choice here that looks wrong and is
+    not. The marker names an identifier *on this site*; carried to another site it would name
+    nothing. And it is not needed there: each fork records itself as it happens, so a whole-server
+    restore of three courses sharing a library produces correct notes on all 72 rows without any of
+    them travelling. What this does mean is that rows re-identified before the column existed carry
+    no marker and cannot be given one -- including this development site's own
+    `python3_scratchpad_old`, repaired on 11 December, since nothing recorded which pair it was.
+
+    **Deliberately not recorded: the import's *add as a new question type* choice.** That path
+    generates its own identifier before calling, so it records no fork, and the author chose it on a
+    page that said what it would do. A record exists to supply a telling that nobody received.
+
+    **No Behat for it, by the suite's own rule**: the note is one server-rendered cell, it crosses no
+    page, no JavaScript and no attempt, and a fork cannot be set up as data -- the generator takes
+    registry fields and `forkedfromuuid` is a column of the prototype row, so a scenario would have
+    to make one through a restore, which Behat cannot drive. What a browser test would have bought
+    was bought instead by rendering the real page against the development database with a row
+    marked by hand: all three limbs -- a course holder, a site holder, and a holder since deleted --
+    render, the help popover carries the explanation, and the row was reverted afterwards. The
+    editor page says nothing about a fork, which is a possible follow-up and not part of this.
+
+    **One stale docblock found in the writing**, worth the mention because it is the second of its
+    kind from decision 40: `find_by_uuid()` still said *the identifier is not unique on a site: a
+    restore or import that cannot use the original creates a copy carrying the same one*, which is
+    exactly what the unique index now forbids. Its name and shape are kept -- every caller asks it
+    as *does the site hold this* -- and the test's own docblock said the same thing while its name
+    said the opposite.
 
 Decision 7, below, is retained for its analysis.
 
