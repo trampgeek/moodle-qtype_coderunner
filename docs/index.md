@@ -1,7 +1,7 @@
 # CodeRunner
 
-Version: 5.10.6 27 September, 2026. Requires **MOODLE V4.3 or later + PHP >=8.1**. Earlier versions
-of Moodle must use CodeRunner V4.
+Version: 6.0.1 8 December, 2026. Requires **MOODLE V5.0 or later + PHP >=8.1**. Earlier versions
+of Moodle must use CodeRunner V4 or V5 depending on the Moodle version.
 
 
 Authors: Richard Lobb, University of Canterbury, New Zealand.
@@ -39,12 +39,13 @@ CodeRunner has been in use at the University of Canterbury for over fifteen year
 running many millions of student quiz question submissions in Python, C, JavaScript,
 PHP, Octave and Matlab. It is used in laboratory work, assignments, tests and
 exams in multiple courses. In recent years CodeRunner has spread around the
-world and as of April 2026 is installed on around 4000 Moodle sites worldwide
-(see [here](https://moodle.org/plugins/stats.php?plugin=qtype_coderunner)), with
-at least some of its language strings translated into 20 other languages (see
-[here](https://moodle.org/plugins/translations.php?plugin=qtype_coderunner])).
+world and as of December 2026 is installed on around 4500 Moodle sites worldwide
+(see [here](https://marketplace.moodle.com/plugins/qtype_coderunner/stats)), with
+at least some of its language strings translated into over 20 other languages (see
+[here](https://marketplace.moodle.com/plugins/qtype_coderunner/translations])).
 
-CodeRunner jobs run on a separate server called *Jobe* (for JOBEngine). For instructions on installing a Jobe server, or using existing commercial Jobe servers, see [Setting up a Jobe server](#setting-up-the-jobe-sandbox-server).
+CodeRunner jobs run on a separate sandbox server called *Jobe* (for JOBEngine).
+For instructions on installing a Jobe server, or using existing commercial Jobe servers, see [Setting up a Jobe server](#setting-up-the-jobe-sandbox-server).
 
 Out of the box, Jobe supports the following languages: 
 Python3, C, C++, Java, PHP, Pascal, JavaScript (NodeJS) and Octave.
@@ -61,26 +62,11 @@ tests and final exams, a separate Moodle server is recommended, both for
 load reasons and so that various Moodle communication facilities, like
 chat and messaging, can be turned off without impacting other classes.
 
-The most recent version of CodeRunner specifies that it requires Moodle version 4.3 or later,
+This version of CodeRunner requires Moodle version 5.0 or later,
 but previous releases support Moodle version 3.0 or later. 
 
 CodeRunner is developed
 and tested on Linux only, but Windows-based Moodle sites have also used it.
-
-Submitted jobs are run on a separate Linux-based machine, called the
-[Jobe server](https://github.com/trampgeek/jobe), for security purposes.
-CodeRunner is initially configured to use a small, outward-facing Jobe server
-at the University of Canterbury, and this server can
-be used for initial testing. However, the Canterbury server is not suitable
-for production use; institutions will need to install and operate their own Jobe server
-when using CodeRunner in a production capacity.
-
-Instructions for installing a Jobe server are provided in the Jobe documentation.
-Once Jobe is installed, use the Moodle administrator interface for the
-CodeRunner plug-in to specify the Jobe host name and port number. Multiple 
-semicolon-separated Jobe servers can also be specified for increased bandwidth;
-one is selected at random for each run.
-A [Docker Jobe server image](https://hub.docker.com/r/trampgeek/jobeinabox) is also available.
 
 A modern 8-core Moodle server can handle an average quiz question
 submission rate of well over 1000 Python quiz questions per minute while maintaining
@@ -114,23 +100,26 @@ plugins using one of the following two methods.
 EITHER:
 
 1. Download the zip file of the required branch from the [coderunner github repository](https://github.com/trampgeek/moodle-qtype_coderunner)
-unzip it into the directory `moodle/question/type` and change the name
+unzip it into the directory `moodle/public/question/type` and change the name
 of the newly-created directory from `moodle-qtype_coderunner-<branchname>` to just
-`coderunner`. Similarly download the zip file of the required question behaviour
+`coderunner`.
+Secondly download the zip file of the required question behaviour
 from the [behaviour github repository](https://github.com/trampgeek/moodle-qbehaviour_adaptive_adapted_for_coderunner),
-unzip it into the directory `moodle/question/behaviour` and change the
+unzip it into the directory `moodle/public/question/behaviour` and change the
 newly-created directory name to `adaptive_adapted_for_coderunner`.
+Thirdly download the zip file of the required coderunner prototype manager from the [coderunner_manager repository](https://github.com/trampgeek/moodle-local_coderunner_manager) and change the newly-created directory name to `coderunner_manager`.
 OR
 
 1. Get the code using git by running the following commands in the
-top level folder of your Moodle install:
+public folder of your Moodle install:
 
        git clone https://github.com/trampgeek/moodle-qtype_coderunner.git question/type/coderunner
        git clone https://github.com/trampgeek/moodle-qbehaviour_adaptive_adapted_for_coderunner.git question/behaviour/adaptive_adapted_for_coderunner
+       git clone https://github.com/trampgeek/moodle-local_coderunner_manager local
 
 Either way you may also need to change the ownership
-and access rights to ensure the directory and
-its contents are readable by the webserver.
+and access rights to ensure the directories and
+their contents are readable by the webserver.
 
 You can then complete the
 installation by logging onto the server through the web interface as an
@@ -146,24 +135,49 @@ a limit of 60 runs per hour per Moodle client. If you decide that CodeRunner is
 useful to you, *please* set up your own Jobe sandbox as
 described in [Setting up the Jobe sandbox server](#setting-up-the-jobe-sandbox-server) below.
 
-Question types are held by the prototype manager rather than in the question bank, so there are
+In this new version of coderunner, question types are held by the prototype manager rather than in the question bank, so there are
 no special questions to damage by accident, and no way to break a question type by duplicating
 it. They are still akin to base classes in a prototypal inheritance system like JavaScript's,
 and changing one changes every question built on it, so the manager says what depends on a
 prototype before you edit or delete it.
 
-### Upgrading from earlier versions of CodeRunner
+### Upgrading from version 5 of CodeRunner to version 6
 
-Upgrading CodeRunner versions from version 2.4 or later onwards should generally be
-straightforward though, as usual, you should make a database backup before
-upgrading. To upgrade, simply install the latest code and login to the web
-interface as an administrator. When Moodle detects the
-changed version number it will run upgrade code that updates all questions to
-the latest format.
+Upgrading to CodeRunner version 6 from version 5 is a major operation that creates
+prototypes in the new prototype manager for every existing version 5 prototype *question*.
+Then every CodeRunner question is changed to reference the new prototype in the prototype
+manager. All prototype *questions* become defunct but remain present as hooks into the
+prototype manager at least until users have become familiar with the design.
 
-Each upgrade reinstalls the built-in question types, which it owns, and leaves every prototype
-of your own alone. Your own types are yours: nothing in an upgrade edits, deletes or renames
-them, and no export-before-upgrading dance is needed.
+Given that the upgrade makes major changes to the database, you should backup the server
+before commencing the upgrade so you can restore it if something breaks.
+
+It is also strongly recommended that before upgrading to CodeRunner version 6 from version 5,
+you run the Prototype Health Report, available as a card in the 
+CodeRunner Management Dashboard, accessible via the *More...* menu in an up-to-date
+CodeRunner 5 release. This will identify any cases of missing or duplicate prototypes and questions that lack prototypes. It also reports on a few other potential issues, such as 
+use of deprecated template parameters. All faults in the current state should ideally be fixed before attempting the 
+upgrade.
+
+It is also recommended that you run the CodeRunner bulk tester on at least one course and make a list of which questions failed testing. This will give you a useful
+benchmark for comparison with the post-upgrade state.
+
+All questions that worked correctly in version 5 should continue to work exactly as before
+in version 6, except that the old prototype questions are now defunct -- their 
+functionality has been moved into the prototype manager.
+
+After running the upgrade you should again run the Prototype Health Report to confirm that
+all is well. If you discover that all questions don't have a valid prototype anymore, you 
+should inspect the Moodle server ad-hoc task queue (Site administration > Server > Ad hoc tasks) and look for errors. The most likely explanation is that the task that updates
+all prototypes and questions hasn't been run at all - have you got CRON enabled on your server?
+
+Assuming the Prototype Health Report doesn't report any more errors than it did before
+the upgrade, you should then run the bulk tester on at least one course to confirm
+questions are running correctly.
+
+If you have any major failures, you should record as much data as you can regarding the failure, notify the developers of CodeRunner and restore the original
+backups.
+
 
 ### Preliminary testing of the CodeRunner question type
 
@@ -171,7 +185,7 @@ Once you have installed the CodeRunner question type, you should be able to
 run CodeRunner questions using the University of Canterbury's Jobe Server
 as a sandbox. It is
 recommended that you do this before proceeding to install and configure your
-own sandbox.
+own Jobe server.
 
 Using the standard Moodle web interface, either as a Moodle
 administrator or as a teacher in a course you have set up, go to the Question
@@ -206,7 +220,7 @@ files
 `<MoodleHome>/question/type/coderunner/samples/simpledemoquestions.xml` and/or
 `<MoodleHome>/question/type/coderunner/samples/python3demoquizquestions.xml`.
 These contains
-most of the questions from the two tutorial quizzes on the
+many of the questions from the two tutorial quizzes on the
 [demo site](http://www.coderunner.org.nz).
 The questions in `python3demoquizquestions.xml` are built on the University of Canterbury
 question types, so import
@@ -231,6 +245,19 @@ ways of running student task in a protected ("sandboxed") environment, only
 one sandbox - the Jobe sandbox - is supported by the current version. This
 sandbox makes use of a
 separate server, developed specifically for use by CodeRunner, called *Jobe*.
+
+CodeRunner is initially configured to use a small, outward-facing Jobe server
+at the University of Canterbury, and this server can
+be used for initial testing. However, the Canterbury server is not suitable
+for production use; institutions will need to install and operate their own Jobe server
+when using CodeRunner in a production capacity.
+
+Instructions for installing a Jobe server are provided in the Jobe documentation.
+Once Jobe is installed, use the Moodle administrator interface for the
+CodeRunner plug-in to specify the Jobe host name and port number. Multiple 
+semicolon-separated Jobe servers can also be specified for increased bandwidth;
+one is selected at random for each run.
+A [Docker Jobe server image](https://hub.docker.com/r/trampgeek/jobeinabox) is also available.
 
 As explained
 at the end of the section on installing CodeRunner from scratch, the initial
