@@ -11,6 +11,7 @@ Feature: See what depends on a prototype before changing it
     And the following "courses" exist:
       | fullname | shortname | category |
       | Course 1 | C1        | 0        |
+      | Course 2 | C2        | 0        |
     And the following "course enrolments" exist:
       | user     | course | role           |
       | teacher1 | C1     | editingteacher |
@@ -30,6 +31,9 @@ Feature: See what depends on a prototype before changing it
       # reparenting preview has a difference to report. Without that it would
       # correctly say the move changes nothing, which is a different page.
       | other_proto     | python3         | C1     | none     | print("other")  | Somewhere else to go   |
+      # In a different course, so that only the course menu can reach it. This
+      # is what the hand-built target menu could not offer at all.
+      | shared_proto    | python3         | C2     | none     | print("shared") | In another course      |
 
   Scenario: A prototype nothing depends on says so
     When I am on the "lonely_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
@@ -119,7 +123,7 @@ Feature: See what depends on a prototype before changing it
     When I click on "input[type=checkbox]" "css_element" in the "Direct question" "table_row"
     And I press "Change the question type of the selected questions"
     Then I should see "Move questions off"
-    When I set the field "Move the questions to" to "other_proto"
+    When I set the field "target" to "other_proto"
     And I press "Continue"
     # The preview: what would move, and what the move changes.
     Then I should see "Nothing has been changed yet"
@@ -153,7 +157,7 @@ Feature: See what depends on a prototype before changing it
     When I am on the "base_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
     And I click on "input[type=checkbox]" "css_element" in the "C1" "table_row"
     And I press "Change the question type of the selected questions"
-    And I set the field "Move the questions to" to "other_proto"
+    And I set the field "target" to "other_proto"
     And I press "Continue"
     Then I should see "2 questions would move"
     And I should see "First question"
@@ -163,3 +167,33 @@ Feature: See what depends on a prototype before changing it
     Then I should see "Moved 2 questions"
     When I am on the "base_proto" "qtype_coderunner > prototype usage" page logged in as teacher1
     Then I should see "Nothing depends on this prototype yet."
+
+  Scenario: Questions are moved onto a question type in another course
+    Given I am on the "Course 1" "core_question > course question bank" page logged in as admin
+    And I add a CodeRunner question on "base_proto" filling the form with:
+      | name              | Borrowing question |
+      | id_questiontext   | Built on the base  |
+      | id_testcode_0     | print(1)           |
+      | id_expected_0     | 1                  |
+
+    When I am on the "base_proto" "qtype_coderunner > prototype usage" page logged in as admin
+    And I click on "C1" "link" in the "table.table-sm" "css_element"
+    And I click on "input[type=checkbox]" "css_element" in the "Borrowing question" "table_row"
+    And I press "Change the question type of the selected questions"
+    Then I should see "Move questions off"
+
+    # The course menu is the whole point of this step being a form: changing it
+    # rebuilds the type menu from that course's library, through the hidden
+    # no-submit button.
+    When I set the field "targetcourse" to "C2"
+    And I set the field "target" to "shared_proto"
+    And I press "Continue"
+    Then I should see "Nothing has been changed yet"
+    And I should see "Borrowing question"
+
+    When I press "Move the questions"
+    Then I should see "Moved 1 questions"
+    # The question now uses another course's type, which its report proves.
+    When I am on the "shared_proto" "qtype_coderunner > prototype usage" page logged in as admin
+    And I click on "C1" "link" in the "table.table-sm" "css_element"
+    Then I should see "Borrowing question"
