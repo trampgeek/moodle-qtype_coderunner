@@ -360,6 +360,32 @@ So a dependency declared by the question type on the manager guarantees the mana
 - **Underscores in the plugin name.** `core_component::is_valid_plugin_name()` (`lib/classes/component.php:1529-1553`) forbids underscores only for `mod` plugins. For every other type the pattern allows them, provided the name does not start or end with one and contains no doubled underscore. `local_coderunner_manager` is valid.
 - **Running a plugin CLI script before the upgrade has been applied.** Nothing blocks it. `moodle_needs_upgrading()` is consulted only by cron (`lib/classes/cron.php:70`), the check API (`lib/classes/check/environment/upgradecheck.php:75`) and one debugging guard in `lib/classes/context.php:379`. Contexts instantiate normally. So a script shipped with 6.0 can be run against a 5.x database before anyone triggers the upgrade, provided it touches only columns that already exist.
 
+### 3.8a One core difference between the supported Moodle versions: XML parsing
+
+**The only version split in the plugin's own code, and it is not in the notes anywhere else.**
+`core\xml_parser` arrived in **Moodle 5.1** -- MDL-86256 moved the XML parsing classes into
+autoloaded namespaces in August 2025 -- and `qtype_coderunner` supports 5.0, so three sites ask
+`class_exists('\core\xml_parser')` and fall back to `xmlize()`:
+`classes/v6/prototype_import.php`, and the test helpers in `tests/v6/chain_transport_test.php`
+and `tests/v6/prototype_export_test.php`.
+
+**It cost a CI run to find and would cost another to break.** Six tests died on *Class
+"core\xml_parser" not found* on the 5.0 row of the run of 24 November 2026, invisible on the
+development site because that is 5.3; fixed on 26 November. `xmlize()` alone cannot serve both
+versions: in 5.1+ it survives only as a deprecated wrapper that emits a debugging message, and an
+unexpected debugging message fails a Moodle unit test. So the version decides, exactly as
+`qformat_xml` itself does it.
+
+**The fallback is sound where it is taken, for a reason worth writing down**, because it looks
+like a latent *Call to undefined function*: nothing in the plugin loads `lib/xmlize.php`. On 5.0
+it does not have to -- `question/format/xml/format.php:28` requires it, and
+`definitions_in()` requires that file for `qformat_xml` anyway. Core dropped the require in 5.1,
+which is precisely the version where the other branch is taken.
+
+**Raising the floor to 5.1 was considered and rejected on 14 December 2026.** Three guards is not
+a reason to stop a 5.0 site installing CodeRunner 6; the arguments that would carry it are CI
+time and 5.0's support status, not code tidiness.
+
 ### 3.9 Question banks do not exist when the question type upgrades
 
 This is the constraint that decides where the migration runs, and it is stronger than it first appears.
@@ -2332,6 +2358,41 @@ help strings linking to the bare site root with a fragment, as `.../moodle-qtype
 Mike puts a redirect at the root, and whether it carries the fragment through to `/5.x/` decides
 whether those links still land on their heading or merely on the top of the page. Worth loading
 one after the 5.x deploy.
+
+### M8a. The dead code the removals left behind
+
+**Found by a reported fault, swept for by tokenising both plugins, 14 December 2026.**
+`scripts/deleteoldquestionversions.php` threw *Call to undefined function
+qtype_coderunner\get_prototype_contextid()* on its index page. That function was one of fourteen
+in `db/upgradelib.php`, deleted on 28 November with `update_question_types()`; the commit removed
+one line from this script and missed the call. Nothing had noticed, because no test opens any of
+the plugin's twelve top-level scripts -- which is the same unbalanced risk the manager's own
+`CLAUDE.md` records for its eleven pages.
+
+**The sweep that followed found nothing else of the kind, which is worth as much as the fix.**
+A one-off checker tokenised all 521 PHP files of both plugins with `token_get_all()` -- tokenised
+rather than grepped, so that a *call* is distinguished from a method call, a declaration, a class
+name and a mention inside a comment or a string -- and resolved every function call and every
+static call against a bootstrapped Moodle. The only surviving function calls it could not resolve
+were core functions whose defining file is loaded on demand (`cli_writeln`, `xmlize`,
+`quiz_add_quiz_question` and the like), and each caller was checked to load it. No static call
+anywhere refers to a method its class does not have.
+
+**What the repair should be, where a CodeRunner 5 concept is what went missing.** The deleted
+helper found the bank holding the CR5 prototype *questions* by knowing where such banks live --
+the system context before Moodle 4.6, the front page's bank after it. Its replacement asks the
+data instead: which contexts hold questions with `prototypetype <> 0`. That is shorter, needs no
+knowledge of the structure, and finds every such bank rather than one. The block exists at all
+because the ordinary listing counts questions with `prototypetype = 0`, so a bank of nothing but
+prototype questions appears nowhere in it -- 13 such banks on the development site.
+
+**And the pre-qbank branches went with it**, by the author's ruling of 14 December: there is no
+point carrying code for Moodle versions that lack a question bank module, since `mod_qbank` is in
+5.0 and `version.php` requires 5.0. `qtype_coderunner_util::using_mod_qbank()` was therefore
+always true, which made eight `$oldskool` branches unreachable -- in five scripts, `bulk_tester`,
+`questiontype::prototype_contexts()` and `prototype_health` -- and with them
+`display_course_contexts()`, `using_mod_qbank()` itself and two language strings. Each affected
+page was then rendered against the development site, because none of them has a test.
 
 ## 5. Where each piece should live
 
