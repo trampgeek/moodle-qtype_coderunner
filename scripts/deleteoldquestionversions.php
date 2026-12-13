@@ -74,6 +74,49 @@ function get_multi_version_count($contextid) {
 }
 
 /**
+ * The contexts holding CodeRunner 5 prototype *questions*, with their counts.
+ *
+ * These are what the ordinary listing cannot show: it counts questions with
+ * `prototypetype = 0`, so a question bank holding nothing but prototype
+ * questions -- which is what `CR_PROTOTYPES` is -- appears nowhere in it, and
+ * its questions can carry a long version history. The development site had 120
+ * such questions across 510 versions.
+ *
+ * Found by asking which contexts hold such questions rather than by working
+ * out where the bank lives. The structural lookup this replaces had to know
+ * that the bank is the system context before Moodle 4.6 and the front page's
+ * question bank after it; it lived in `db/upgradelib.php`, which went when
+ * CodeRunner 6 stopped creating prototype questions, and this script was left
+ * calling it.
+ *
+ * In CodeRunner 6 a prototype is not a question, so on a site that never ran
+ * CodeRunner 5, or one whose leftovers have been cleaned up, this returns
+ * nothing and the section is not drawn at all.
+ *
+ * @return array context id => number of prototype questions, newest version only.
+ */
+function legacy_prototype_context_counts() {
+    global $DB;
+
+    return $DB->get_records_sql_menu("
+        SELECT ctx.id, COUNT(q.id) AS numprototypes
+          FROM {context} ctx
+          JOIN {question_categories} qc ON qc.contextid = ctx.id
+          JOIN {question_bank_entries} qbe ON qbe.questioncategoryid = qc.id
+          JOIN {question_versions} qv ON qv.questionbankentryid = qbe.id
+          JOIN {question} q ON qv.questionid = q.id
+          JOIN {question_coderunner_options} opts ON opts.questionid = q.id
+         WHERE q.qtype = 'coderunner'
+           AND opts.prototypetype <> 0
+           AND qv.version = (SELECT MAX(v.version)
+                               FROM {question_versions} v
+                              WHERE v.questionbankentryid = qbe.id)
+      GROUP BY ctx.id, ctx.path
+      ORDER BY ctx.path
+    ");
+}
+
+/**
  * Display header for a course context grouping.
  *
  * @param int $coursecontextid Course context ID
@@ -648,7 +691,6 @@ HTML;
 } else {
     // Index mode: list accessible contexts with deletion buttons.
     $context = context_system::instance();
-    $oldskool = !(qtype_coderunner_util::using_mod_qbank());
 
     $PAGE->set_url('/question/type/coderunner/scripts/deleteoldquestionversions.php');
     $PAGE->set_context($context);
@@ -682,21 +724,39 @@ HTML;
         'or <strong>Delete Old Versions</strong> to perform the actual deletion.'
     );
 
-    // Check if system prototypes context exists and user has permission.
-    $prototypecontextid = get_prototype_contextid();
-    $showprototypes = false;
-    if ($prototypecontextid && has_capability('moodle/question:editall', \context::instance_by_id($prototypecontextid))) {
-        $showprototypes = true;
+    // The banks holding CodeRunner 5's prototype questions, which the listing
+    // below cannot show: it counts only questions that are not prototypes.
+    // Each is offered in its own right, with the capability asked per context.
+    $prototypecontexts = [];
+    foreach (legacy_prototype_context_counts() as $contextid => $count) {
+        $prototypecontext = \context::instance_by_id($contextid, IGNORE_MISSING);
+        if ($prototypecontext && has_capability('moodle/question:editall', $prototypecontext)) {
+            $prototypecontexts[$contextid] = [
+                'name' => $prototypecontext->get_context_name(true, true),
+                'count' => $count,
+            ];
+        }
     }
+    $showprototypes = (bool) $prototypecontexts;
 
-    // Display system prototypes context first if it exists.
     if ($showprototypes) {
-        echo html_writer::tag('h4', 'System Prototypes');
+        echo html_writer::tag('h4', 'CodeRunner 5 prototype questions');
+        echo html_writer::tag(
+            'p',
+            'These question banks hold the prototype <em>questions</em> left over from CodeRunner 5, which ' .
+            'the list below does not count. CodeRunner 6 holds its question types in the prototype manager ' .
+            'instead, so these are defunct; their version histories can be pruned here, and the questions ' .
+            'themselves removed with the ' .
+            html_writer::link(
+                new moodle_url('/question/type/coderunner/scripts/cleanuplegacyprototypes.php'),
+                'clean-up script'
+            ) . '.'
+        );
         echo html_writer::start_tag('ul');
-        $prototypelabel = $oldskool
-            ? 'System Context - CR_PROTOTYPES (Built-in CodeRunner Prototypes)'
-            : 'Front Page Question Bank - CR_PROTOTYPES (Built-in CodeRunner Prototypes)';
-        display_context_with_buttons($prototypecontextid, $prototypelabel, 0);
+        foreach ($prototypecontexts as $contextid => $info) {
+            $label = $info['name'] . ' (' . $info['count'] . ' prototype questions)';
+            display_context_with_buttons($contextid, $label, 0);
+        }
         echo html_writer::end_tag('ul');
         echo html_writer::tag('br', '');
     }
@@ -707,23 +767,12 @@ HTML;
     if (count($availablequestionsbycontext) == 0 && !$showprototypes) {
         echo html_writer::tag('p', 'You do not have permission to edit questions in any contexts.');
     } else if (count($availablequestionsbycontext) > 0) {
-        if ($oldskool) {
-            // Moodle 4 style.
-            echo html_writer::tag('h4', 'Available Contexts (' . count($availablequestionsbycontext) . ')');
-            qtype_coderunner_util::display_course_contexts(
-                $availablequestionsbycontext,
-                'qtype_coderunner\display_context_with_buttons'
-            );
-        } else {
-            // Deal with funky question bank madness in Moodle 5.0.
-            echo html_writer::tag('h4', 'Course Contexts');
-            echo html_writer::tag('p', "Moodle >= 5.0 detected. Listing by course then question bank.");
-            qtype_coderunner_util::display_course_grouped_contexts(
-                $availablequestionsbycontext,
-                'qtype_coderunner\display_course_header',
-                'qtype_coderunner\display_context_with_buttons'
-            );
-        }
+        echo html_writer::tag('h4', 'Course Contexts');
+        qtype_coderunner_util::display_course_grouped_contexts(
+            $availablequestionsbycontext,
+            'qtype_coderunner\display_course_header',
+            'qtype_coderunner\display_context_with_buttons'
+        );
     }
 
     // Add some basic styling.
