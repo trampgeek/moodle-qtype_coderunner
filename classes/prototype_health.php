@@ -330,11 +330,9 @@ class prototype_health {
     private static function frontpage_bank_contextid() {
         if (self::$frontpagebankcontextid === null) {
             self::$frontpagebankcontextid = 0;
-            if (\qtype_coderunner_util::using_mod_qbank()) {
-                $bank = question_bank_helper::get_default_open_instance_system_type(get_site());
-                if ($bank !== null) {
-                    self::$frontpagebankcontextid = (int) $bank->context->id;
-                }
+            $bank = question_bank_helper::get_default_open_instance_system_type(get_site());
+            if ($bank !== null) {
+                self::$frontpagebankcontextid = (int) $bank->context->id;
             }
         }
         return self::$frontpagebankcontextid;

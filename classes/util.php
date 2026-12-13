@@ -61,12 +61,6 @@ class qtype_coderunner_util {
     }
 
 
-    /**
-     * Return true if we're running on Moodle 4.6 or later.
-     */
-    public static function using_mod_qbank() {
-        return class_exists('mod_qbank\\task\\transfer_question_categories');
-    }
 
 
     /**
@@ -97,25 +91,6 @@ class qtype_coderunner_util {
             }
         }
         return (string) $field->default;
-    }
-
-
-    /**
-     * Display contexts for all course-level contexts (Moodle 4 style).
-     * $availablequestionsbycontext maps from contextid to [name, numquestions] associative arrays.
-     * $displaycallback is a function that takes ($contextid, $name, $numquestions).
-     */
-    public static function display_course_contexts($availablequestionsbycontext, $displaycallback) {
-        echo \html_writer::start_tag('ul');
-        foreach ($availablequestionsbycontext as $contextid => $info) {
-            $context = \context::instance_by_id($contextid);
-            if ($context->contextlevel === CONTEXT_COURSE || $context->contextlevel === CONTEXT_COURSECAT) {
-                $name = $info['name'];
-                $numquestions = $info['numquestions'];
-                $displaycallback($contextid, $name, $numquestions);
-            }
-        }
-        echo \html_writer::end_tag('ul');
     }
 
 

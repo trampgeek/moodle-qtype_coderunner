@@ -105,30 +105,27 @@ if ($contextid > 0) {
     if (count($availablequestionsbycontext) == 0) {
         echo html_writer::tag('p', 'unauthorisedbulktest');
     } else {
-        $oldskool = !(\qtype_coderunner_util::using_mod_qbank()); // No qbanks in Moodle < 5.0.
-        if (!$oldskool) {
-            echo "Sorry :( This needs re-written to deal with Moodle 5.0 properly."; // TODO = Fix this <-----------------------.
-            echo "<br>That is, to list by course rather than context.";
-        }
+        // TODO: this still lists question banks rather than courses, which is
+        // not how an author thinks of them.
+        echo "Sorry :( This needs re-written to deal with Moodle 5.0 properly.";
+        echo "<br>That is, to list by course rather than context.";
         echo html_writer::start_tag('ul');
         $buttonstyle = 'border: 1px solid #F0F0F0; background-color: #FFFFC0; padding: 2px 2px 0px 2px;';
         foreach ($availablequestionsbycontext as $contextid => $countdata) {
             $numcoderunnerquestions = $countdata['numquestions'];
             $name = $countdata['name'];
-            if (strpos($name, 'Course:') === 0 || !$oldskool) { // Remove the || !$oldskook when updating to deal with Moodle 5.0.
-                $class = 'findduplicates coderunner context quiz';
-                $findduplicatesurl = new moodle_url('/question/type/coderunner/scripts/findduplicates.php', ['contextid' => $contextid]);
-                $findduplicateslink = html_writer::link(
-                    $findduplicatesurl,
-                    'Find duplicates',
-                    ['title' => 'Find all duplicates in this context',
-                    'style' => $buttonstyle]
-                );
-                $litext = $name . ' (' . $numcoderunnerquestions . ') ' . $findduplicateslink;
-                echo html_writer::start_tag('li', ['class' => $class]);
-                echo $litext;
-                echo html_writer::end_tag('li');
-            }
+            $class = 'findduplicates coderunner context quiz';
+            $findduplicatesurl = new moodle_url('/question/type/coderunner/scripts/findduplicates.php', ['contextid' => $contextid]);
+            $findduplicateslink = html_writer::link(
+                $findduplicatesurl,
+                'Find duplicates',
+                ['title' => 'Find all duplicates in this context',
+                'style' => $buttonstyle]
+            );
+            $litext = $name . ' (' . $numcoderunnerquestions . ') ' . $findduplicateslink;
+            echo html_writer::start_tag('li', ['class' => $class]);
+            echo $litext;
+            echo html_writer::end_tag('li');
         }
         echo html_writer::end_tag('ul');
     }

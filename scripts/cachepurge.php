@@ -149,54 +149,39 @@ if ($contextid > 0 && $usettl >= 0) {
         echo html_writer::tag('p', get_string('noquestionstopurge', 'qtype_coderunner'));
     } else {
         echo_cache_purge_header();
-        $oldskool = !(qtype_coderunner_util::using_mod_qbank()); // No qbanks in Moodle versions less than 5.0.
-        if (!$oldskool) {
-            echo html_writer::start_tag('ul');
-            echo html_writer::tag('li', "Moodle >= 5.0 detected. Listing by course then qbank contexts.");
-            $allcourses = bulk_tester::get_all_courses();
-            echo html_writer::tag('li', "Displaying all courses you have access to.");
-            echo html_writer::tag('li', "Courses are displayed as: <em>[context_id] Course Name (course_id)</em>");
-            echo html_writer::tag(
-                'li',
-                "Qbanks and other question containing contexts are displayed as: <em>[context_id] Context prefix:Context name </em>"
-            );
-            echo '<hr>';
-            echo html_writer::end_tag('ul');
-            foreach ($allcourses as $courseid => $course) {
-                $coursecontext = \context_course::instance($courseid);
-                // Only list for courses that are visible to user.
-                if (has_capability('moodle/question:editall', $coursecontext)) {
-                    echo $OUTPUT->heading("[{$coursecontext->id}] {$course->name} ({$courseid})", 4);
-                    $allbanks = bulk_tester::get_all_qbanks_for_course($courseid);
-                    if (count($allbanks) > 0) {
-                        echo html_writer::start_tag('ul');
-                        $totalkeysforcourse = 0;
-                        foreach ($allbanks as $qbank) {
-                            $contextid = $qbank->contextid;
-                            $ctx = \context::instance_by_id($contextid);
-                            $name = $ctx->get_context_name(true, true);
-                            $keycount = $keycountsbycontextid[$contextid] ?? 0;
-                            $totalkeysforcourse += $keycount;
-                            echo_line_for_context($contextid, $name, $keycount);
-                        } // For each qbank
-                        if ($totalkeysforcourse == 0) {
-                            echo html_writer::tag('li', '<em>No grading cache entries for course.</em>');
-                        }
-                        echo html_writer::end_tag('ul');
+        echo html_writer::start_tag('ul');
+        $allcourses = bulk_tester::get_all_courses();
+        echo html_writer::tag('li', "Displaying all courses you have access to.");
+        echo html_writer::tag('li', "Courses are displayed as: <em>[context_id] Course Name (course_id)</em>");
+        echo html_writer::tag(
+            'li',
+            "Qbanks and other question containing contexts are displayed as: <em>[context_id] Context prefix:Context name </em>"
+        );
+        echo '<hr>';
+        echo html_writer::end_tag('ul');
+        foreach ($allcourses as $courseid => $course) {
+            $coursecontext = \context_course::instance($courseid);
+            // Only list for courses that are visible to user.
+            if (has_capability('moodle/question:editall', $coursecontext)) {
+                echo $OUTPUT->heading("[{$coursecontext->id}] {$course->name} ({$courseid})", 4);
+                $allbanks = bulk_tester::get_all_qbanks_for_course($courseid);
+                if (count($allbanks) > 0) {
+                    echo html_writer::start_tag('ul');
+                    $totalkeysforcourse = 0;
+                    foreach ($allbanks as $qbank) {
+                        $contextid = $qbank->contextid;
+                        $ctx = \context::instance_by_id($contextid);
+                        $name = $ctx->get_context_name(true, true);
+                        $keycount = $keycountsbycontextid[$contextid] ?? 0;
+                        $totalkeysforcourse += $keycount;
+                        echo_line_for_context($contextid, $name, $keycount);
+                    } // For each qbank
+                    if ($totalkeysforcourse == 0) {
+                        echo html_writer::tag('li', '<em>No grading cache entries for course.</em>');
                     }
+                    echo html_writer::end_tag('ul');
                 }
             }
-        } else {  // We're going old skool.
-            // Old skool method does this for all contexts with questions.
-            // These contexts will typically be courses or course contexts.
-            echo html_writer::tag('p', 'NOTE: Legacy mode (Moodle ver < 5.0) so only courses with grade cache entries will be listed.');
-            echo html_writer::start_tag('ul');
-            foreach ($keycountsbycontextid as $contextid => $keycount) {
-                $ctx = context::instance_by_id($contextid);
-                $name = $ctx->get_context_name(true, true);
-                echo_line_for_context($contextid, $name, $keycount);
-            }
-            echo html_writer::end_tag('ul');
         }
         // Display link to admin->cache settings in case someone wants to fully purge grading cache.
         echo html_writer::tag(

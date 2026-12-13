@@ -1164,34 +1164,29 @@ class qtype_coderunner extends question_type {
     public static function prototype_contexts($context) {
         // Get the course in which the context is located.
         $contextids = [];
-        if (qtype_coderunner_util::using_mod_qbank()) {
-            // Code for Moodle >= 4.6.
-            // A site may have no system-level question bank, and that is not an
-            // error: it simply has no site-wide prototype questions, so there is
-            // one fewer context to search. This used to throw, which was
-            // defensible only while `update_question_types()` guaranteed the
-            // bank existed -- it created one if there was none, as a side
-            // effect of installing the prototype questions there. With that
-            // gone nothing creates it, and the health report would have raised
-            // a coding exception on any site that had never had one.
-            $frontpageqbank = question_bank_helper::get_default_open_instance_system_type(get_site());
-            if ($frontpageqbank !== null) {
-                $contextids[] = $frontpageqbank->context->id;
+
+        // A site may have no system-level question bank, and that is not an
+        // error: it simply has no site-wide prototype questions, so there is
+        // one fewer context to search. This used to throw, which was
+        // defensible only while `update_question_types()` guaranteed the
+        // bank existed -- it created one if there was none, as a side
+        // effect of installing the prototype questions there. With that
+        // gone nothing creates it, and the health report would have raised
+        // a coding exception on any site that had never had one.
+        $frontpageqbank = question_bank_helper::get_default_open_instance_system_type(get_site());
+        if ($frontpageqbank !== null) {
+            $contextids[] = $frontpageqbank->context->id;
+        }
+        $course = $context->get_course_context(false);
+        if ($course) {
+            $courseid = $course->instanceid;
+            $allcaps = [];  // We don't want to restrict access to prototypes by students.
+            $sharedbanks = question_bank_helper::get_activity_instances_with_shareable_questions([$courseid], [], $allcaps);
+            $privatebanks = question_bank_helper::get_activity_instances_with_private_questions([$courseid], [], $allcaps);
+            foreach (array_merge($sharedbanks, $privatebanks) as $bank) {
+                // Moodle < 5.2 returns stdClass with contextid; 5.2+ returns formatted_bank with cminfo.
+                $contextids[] = $bank->contextid ?? $bank->cminfo->context->id;
             }
-            $course = $context->get_course_context(false);
-            if ($course) {
-                $courseid = $course->instanceid;
-                $allcaps = [];  // We don't want to restrict access to prototypes by students.
-                $sharedbanks = question_bank_helper::get_activity_instances_with_shareable_questions([$courseid], [], $allcaps);
-                $privatebanks = question_bank_helper::get_activity_instances_with_private_questions([$courseid], [], $allcaps);
-                foreach (array_merge($sharedbanks, $privatebanks) as $bank) {
-                    // Moodle < 5.2 returns stdClass with contextid; 5.2+ returns formatted_bank with cminfo.
-                    $contextids[] = $bank->contextid ?? $bank->cminfo->context->id;
-                }
-            }
-        } else {
-            // Pre 4.6 code.
-            $contextids = $context->get_parent_context_ids(true);
         }
 
         // **Distinct, because for a question in the front page course the

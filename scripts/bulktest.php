@@ -250,8 +250,6 @@ if ($istestallmode) {
     // --------------------------------------------------------
     // Index mode: show configuration form and context list.
     // --------------------------------------------------------
-    $oldskool = !(qtype_coderunner_util::using_mod_qbank());
-
     $context = context_system::instance();
     require_login();
 
@@ -338,23 +336,13 @@ HTML;
         echo html_writer::tag('p', get_string('unauthorisedbulktest', 'qtype_coderunner'));
     } else {
         echo html_writer::tag('p', '<b>jobe_host:</b> ' . $jobehost);
-        // Something to do.
-        if ($oldskool) {
-            // Moodle 4 style.
-            echo $OUTPUT->heading(get_string('coderunnercontexts', 'qtype_coderunner'));
-            qtype_coderunner_util::display_course_contexts(
-                $availablequestionsbycontext,
-                'qtype_coderunner\display_questions_for_context'
-            );
-        } else {
-            // Deal with funky question bank madness in Moodle 5.0.
-            echo html_writer::tag('p', "Moodle >= 5.0 detected. Listing by course then qbank.");
-            qtype_coderunner_util::display_course_grouped_contexts(
-                $availablequestionsbycontext,
-                'qtype_coderunner\display_course_header_and_link',
-                'qtype_coderunner\display_questions_for_context'
-            );
-        }
+        // Something to do. Listed by course and then by question bank, which
+        // is where a course's questions live.
+        qtype_coderunner_util::display_course_grouped_contexts(
+            $availablequestionsbycontext,
+            'qtype_coderunner\display_course_header_and_link',
+            'qtype_coderunner\display_questions_for_context'
+        );
         // Output final stuff, including link to test-all.
         echo html_writer::empty_tag('br');
         echo html_writer::tag('hr', '');

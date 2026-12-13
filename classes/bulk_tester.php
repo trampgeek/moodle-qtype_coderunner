@@ -619,14 +619,11 @@ class bulk_tester {
     public function run_tests($questionidstoinclude = []) {
         global $OUTPUT;
         global $PAGE;
-        $oldskool = !(qtype_coderunner_util::using_mod_qbank()); // No qbanks in Moodle < 5.0.
         if ($this->context->contextlevel == CONTEXT_COURSE) {
-            if ($oldskool) {
-                $this->run_tests_for_simple_context($this->context, questionidstoinclude:$questionidstoinclude);
-            } else {
-                // Run tests for all qbanks in course.
-                $this->run_tests_for_all_qbanks_in_course($this->context, questionidstoinclude:$questionidstoinclude);
-            }
+            // A course holds its questions in question banks, so the course's
+            // own context holds none of them: the tests run over every bank
+            // the course has.
+            $this->run_tests_for_all_qbanks_in_course($this->context, questionidstoinclude:$questionidstoinclude);
         } else {
             $this->run_tests_for_simple_context($this->context, questionidstoinclude:$questionidstoinclude);
         }

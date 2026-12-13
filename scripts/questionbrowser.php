@@ -55,8 +55,6 @@ if ($contextid === 0) {
 function render_index() {
     global $PAGE, $OUTPUT;
 
-    $oldskool = !(qtype_coderunner_util::using_mod_qbank());
-
     $context = \context_system::instance();
     $PAGE->set_url('/question/type/coderunner/scripts/questionbrowser.php');
     $PAGE->set_context($context);
@@ -75,21 +73,11 @@ function render_index() {
     } else {
         echo html_writer::tag('p', get_string('qb_index_instructions', 'qtype_coderunner'));
 
-        if ($oldskool) {
-            $availablecount = count($availablequestionsbycontext);
-            echo html_writer::tag('h3', get_string('qb_available_contexts', 'qtype_coderunner', $availablecount));
-            qtype_coderunner_util::display_course_contexts(
-                $availablequestionsbycontext,
-                'qtype_coderunner\display_context_entry'
-            );
-        } else {
-            echo html_writer::tag('p', get_string('qb_moodle5_notice', 'qtype_coderunner'));
-            qtype_coderunner_util::display_course_grouped_contexts(
-                $availablequestionsbycontext,
-                'qtype_coderunner\display_course_header',
-                'qtype_coderunner\display_context_entry'
-            );
-        }
+        qtype_coderunner_util::display_course_grouped_contexts(
+            $availablequestionsbycontext,
+            'qtype_coderunner\display_course_header',
+            'qtype_coderunner\display_context_entry'
+        );
     }
 
     echo $OUTPUT->footer();
