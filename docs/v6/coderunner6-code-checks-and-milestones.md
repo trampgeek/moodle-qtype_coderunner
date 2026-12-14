@@ -3177,6 +3177,56 @@ Open:
     as *does the site hold this* -- and the test's own docblock said the same thing while its name
     said the opposite.
 
+41. **Duplicating a prototype is a library action that opens the editor, not a write.**
+    Asked for by a user on 14 December 2026 -- how do I make a variant of a question type? -- and
+    taken with the author the same day. The two shapes considered were his: a *Duplicate* icon on
+    the library row, and a third *Save as new prototype* button in the editor beside *Save as
+    draft* and *Save as new version*.
+
+    **The icon won, but it writes nothing.** It links to `edit.php?copyfrom=N`, which opens a
+    *creation* filled from the source's current version: name pre-set to `X (copy)`, scope menu
+    live, *What changed* pre-set to `Copy of X`, the support files seeded into the draft area.
+    Nothing exists until the author saves. That buys three things a direct write could not. The
+    name and the scope are decisions, and this is the form that already asks for both and already
+    enforces the name rules. A mis-click costs nothing. And it reuses the existing create path
+    rather than adding a second way to make a prototype.
+
+    **Against the editor button**, which is otherwise attractive because an author may realise
+    mid-edit that they want a copy: a third save button is murky exactly where the editor is
+    already subtle. With an unpublished draft outstanding, does the draft go to the copy or stay
+    with the original? Does the copy start at version 1 or inherit the history? Every answer needs
+    explaining on a page that already asks the author to hold two save modes in mind. It remains
+    available later over the same back end if it is wanted.
+
+    **A copy is a sibling, not a child.** It takes the source's parent, so it starts identical and
+    independent. A *child* is the other thing an author might mean and is already available
+    through *New prototype*; it is what the documentation recommends for customising a built-in,
+    because a child goes on following the original. Duplication is for diverging, and the intro on
+    the copy page says so and names the alternative.
+
+    **What travels:** the current version's overrides, summary, documentation and support files.
+    Not the version history -- the copy starts at version 1 -- and not an unpublished draft, since
+    the row the author pressed Duplicate on shows the published version. The copy gets its own
+    identifier and records the source's in `forkedfromuuid`, so the library's row says *an
+    independent copy of X*: the vocabulary built on 12 December, describing the same fact.
+    *Site defaults* is the one row with no Duplicate, since a second one cannot exist.
+
+    **Three faults the build found, none of which a unit test would have.**
+
+    - **The help icon was noise.** A `?` beside the icon on every row is 42 of them down the
+      development site's library. The explanation belongs once, on the page where the decision is
+      made, so it is an intro notice on the copy form instead.
+    - **`create()` had no commit message**, so *What changed* was pre-filled on the form and
+      silently discarded on save. It takes one now, which is worth having for any created
+      prototype and is the only place a copy's provenance is visible once it has been renamed.
+      Found by driving the real page and reading the row that came out, not by reading the code.
+    - **An exported prototype could not be re-imported as a copy**, which is what the user had
+      tried first and is a reasonable thing to try. `prototype_import` has offered *add as a new
+      question type* all along, but the preview returned early on an `UNCHANGED` row and showed no
+      choices at all, so an export-and-reimport round trip appeared to do nothing whatever. The
+      row now carries the choice, with *skip* still the default; *add a version* is not offered,
+      since a version identical to the current one is history saying nothing happened.
+
 Decision 7, below, is retained for its analysis.
 
 7. **~~Does 6.0 pin attempts to prototype versions?~~** Settled as decision 11: no.

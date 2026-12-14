@@ -257,7 +257,6 @@ Once Jobe is installed, use the Moodle administrator interface for the
 CodeRunner plug-in to specify the Jobe host name and port number. Multiple 
 semicolon-separated Jobe servers can also be specified for increased bandwidth;
 one is selected at random for each run.
-A [Docker Jobe server image](https://hub.docker.com/r/trampgeek/jobeinabox) is also available.
 
 There are three different ways to set up access to a Jobe server.
 
@@ -268,7 +267,8 @@ There are three different ways to set up access to a Jobe server.
 3. For maximum flexibility you can build your own Jobe server by following the instructions at
 [https://github.com/trampgeek/jobe](https://github.com/trampgeek/jobe). A video walkthrough of the process of setting up a Jobe server
 on a DigitalOcean droplet, and connecting an existing CodeRunner plugin to it, is
-available [here](https://www.youtube.com/watch?v=dGpnQpLnERw).
+available [here](https://www.youtube.com/watch?v=dGpnQpLnERw). The Digital Ocean UIs have changed since this
+was recorded, but the basic process is unchanged.
 
 Whichever option you choose, you will need to use the
 Moodle administrator interface for the CodeRunner plug-in to specify the Jobe
@@ -303,20 +303,22 @@ options are:
  1. Whether correct. This should probably be unchecked if the quiz includes
     any non-coderunner questions. It doesn't appear to affect CodeRunner
     feedback but if left checked will result in other questions types
-    displaying an excessive amount of help  when *Check* is clicked.
+    displaying an excessive amount of help when *Check* is clicked.
 
  1.  Marks and General feedback. These should probably be checked.
 
 
-### Running the unit tests
+### Running the test suites
 
-If your Moodle installation includes the *phpunit* system for testing Moodle modules, you
-might wish to test the CodeRunner installation.
+Moodle supports two different test environments: *phpunit* for unit testing of PHP modules
+and *behat* for acceptance testing (which drives Moodle through a virtual browser). CodeRunner
+has extensive test suites of both sorts, so if your Moodle installation includes test environments
+you might wish to test the CodeRunner installation.
 
 CodeRunner 6 has two test suites, because it is two plugins: the question type's own and the
 prototype manager's. Both are worth running, and the second is the quicker of the two.
 
-Tests that actually run code need a reachable Jobe server, named in a configuration file that
+Tests that run code need a reachable Jobe server, named in a configuration file that
 you have to create. Copy
 
     <moodlehome>/public/question/type/coderunner/tests/fixtures/test-sandbox-config-dist.php
@@ -324,6 +326,8 @@ you have to create. Copy
 to `test-sandbox-config.php` beside it, and edit it to name your Jobe host. Tests needing a
 sandbox *skip* rather than fail when that file is absent or the server cannot be reached, so a
 run with no Jobe server reports a few dozen skipped tests and no failures.
+
+#### Running PHPUnit
 
 Initialise the phpunit environment, then run each suite:
 
@@ -340,6 +344,17 @@ have not installed can be ignored**; the test name says which. And **the environ
 re-initialised whenever a plugin's version number changes**, which includes every CodeRunner
 upgrade: phpunit otherwise refuses to run at all, printing a few lines and exiting, which is
 easily mistaken for a pass.
+
+#### Running Behat
+
+Only CodeRunner has behat tests, because the prototype manager is just a support library for the
+qtype plugin, which fully exercises the prototype manager anyway.
+
+Initialise the behat environment and run tests as follows:
+
+    cd <moodlehome>
+    sudo php public/admin/tool/behat/cli/init.php
+    sudo -u www-data vendor/bin/behat --testsuite="qtype_coderunner_testsuite"
 
 Feel free to [email the principal developer](mailto:richard.lobb@canterbury.ac.nz) if you have problems
 with the installation.

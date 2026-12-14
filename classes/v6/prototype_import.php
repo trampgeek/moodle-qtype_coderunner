@@ -229,6 +229,20 @@ class prototype_import {
                 case self::VERSION:
                     self::apply_choice($entry, $definition, $courseid, $repo, $choices, $created, $done);
                     break;
+                case self::UNCHANGED:
+                    // An unchanged row is normally nothing to do, and that is
+                    // still its default. But *add as a new question type* is a
+                    // meaningful answer to it -- it is how a file is used to
+                    // duplicate a type rather than to update one -- so the
+                    // answer is acted on if one was given. Without this the
+                    // choice could be offered and silently ignored.
+                    if (($choices[$definition->uuid] ?? '') === self::CHOICE_FRESH) {
+                        self::apply_choice($entry, $definition, $courseid, $repo, $choices, $created, $done);
+                        break;
+                    }
+                    $created[$definition->uuid] = $entry['localid'];
+                    $done['unchanged'][] = $entry['name'];
+                    break;
                 default:
                     $created[$definition->uuid] = $entry['localid'];
                     $done['unchanged'][] = $entry['name'];
@@ -343,6 +357,15 @@ class prototype_import {
      * @return string[] CHOICE_ constants.
      */
     public static function allowed_choices(array $entry): array {
+        if (($entry['action'] ?? '') === self::UNCHANGED) {
+            // *Add a version* is not among the answers to a file that holds
+            // what is here already: it would write a version identical to the
+            // current one, which is history saying nothing happened. Adding a
+            // separate copy is the one thing left worth doing, and is how an
+            // export of a type is used to duplicate it.
+            return [self::CHOICE_SKIP, self::CHOICE_FRESH];
+        }
+
         if (!empty($entry['mayversion'])) {
             return self::CHOICES;
         }
@@ -568,13 +591,12 @@ class prototype_import {
         }
 
         $entry['action'] = self::unchanged_from($definition, $here, $repo) ? self::UNCHANGED : self::VERSION;
-        if ($entry['action'] === self::VERSION) {
-            // The name a brand-new copy would take, so that the choice
-            // offered on screen can say which name it means. Indicative
-            // only: the apply works it out again, against the library as
-            // it is then.
-            $entry['freshname'] = $repo->free_name($definition->name, $courseid);
-        }
+        // The name a brand-new copy would take, so that the choice offered on
+        // screen can say which name it means. Wanted whether the content
+        // differs or not, since *add as a new question type* is offered either
+        // way. Indicative only: the apply works it out again, against the
+        // library as it is then.
+        $entry['freshname'] = $repo->free_name($definition->name, $courseid);
 
         return $entry;
     }

@@ -292,8 +292,62 @@ final class prototype_import_test extends \advanced_testcase {
     }
 
     /**
-     * Where the file's content is what the name match already holds, there is
-     * nothing to ask and nothing to do.
+     * An identical file can still be imported as a separate question type.
+     *
+     * This is how an author duplicates a type through a file, and it was
+     * unreachable until 14 December 2026: the plan offered no choices at all on
+     * an unchanged row, so an export-and-reimport round trip -- the obvious way
+     * to copy a prototype, and the first thing an author tries -- appeared to
+     * do nothing whatever. The row still *defaults* to doing nothing; what it
+     * no longer does is refuse to be asked.
+     */
+    public function test_an_unchanged_file_can_still_be_imported_as_a_copy(): void {
+        $original = $this->repo->create(
+            'duplicand',
+            $this->courseid,
+            new override_set(['template' => 'ORIGINAL'], 'duplicand')
+        );
+        $xml = prototype_export::file($original, $this->repo);
+
+        // The file describes exactly what is here, which is the case that used
+        // to be unanswerable.
+        $plan = prototype_import::plan($xml, $this->courseid);
+        $this->assertSame(prototype_import::UNCHANGED, $plan['entries'][0]['action']);
+        $this->assertSame(
+            [prototype_import::CHOICE_SKIP, prototype_import::CHOICE_FRESH],
+            prototype_import::allowed_choices($plan['entries'][0]),
+            'Adding a version to a file that changes nothing is not worth offering.'
+        );
+        $this->assertSame(
+            prototype_import::CHOICE_SKIP,
+            prototype_import::default_choice($plan['entries'][0]),
+            'Doing nothing must remain what an unanswered form does.'
+        );
+        $this->assertNotEmpty($plan['entries'][0]['freshname'], 'The offer has to name the name it would use.');
+
+        $done = prototype_import::apply($xml, $this->courseid, [$original->uuid => prototype_import::CHOICE_FRESH]);
+
+        $this->assertSame([], $done['unchanged'] ?? []);
+        $this->assertCount(1, $done['fresh'], 'The copy is reported as a fresh question type.');
+        $copy = $this->repo->find_by_name_for_course($done['fresh'][0], $this->courseid);
+        $this->assertNotNull($copy);
+        $this->assertNotSame($original->id, $copy->id, 'The original must be left alone.');
+        $this->assertNotSame($original->uuid, $copy->uuid, 'A copy is a question type of its own.');
+        $this->assertSame(
+            'ORIGINAL',
+            $this->repo->chain_for($copy->id)->resolve()->get('template'),
+            'The copy has to hold what the file described.'
+        );
+    }
+
+    /**
+     * Where the file's content is what the name match already holds, nothing
+     * is done unless the author asks for a copy.
+     *
+     * *Add as a new question type* is offered on such a row and is the subject
+     * of {@see test_an_unchanged_file_can_still_be_imported_as_a_copy()}; what
+     * this pins is that it is not the default, so an import of a file that
+     * changes nothing goes on changing nothing.
      */
     public function test_a_name_match_holding_the_same_content_is_unchanged(): void {
         $prototype = $this->repo->create(
