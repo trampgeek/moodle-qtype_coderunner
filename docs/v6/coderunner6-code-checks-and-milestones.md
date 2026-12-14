@@ -360,9 +360,14 @@ So a dependency declared by the question type on the manager guarantees the mana
 - **Underscores in the plugin name.** `core_component::is_valid_plugin_name()` (`lib/classes/component.php:1529-1553`) forbids underscores only for `mod` plugins. For every other type the pattern allows them, provided the name does not start or end with one and contains no doubled underscore. `local_coderunner_manager` is valid.
 - **Running a plugin CLI script before the upgrade has been applied.** Nothing blocks it. `moodle_needs_upgrading()` is consulted only by cron (`lib/classes/cron.php:70`), the check API (`lib/classes/check/environment/upgradecheck.php:75`) and one debugging guard in `lib/classes/context.php:379`. Contexts instantiate normally. So a script shipped with 6.0 can be run against a 5.x database before anyone triggers the upgrade, provided it touches only columns that already exist.
 
-### 3.8a One core difference between the supported Moodle versions: XML parsing
+### 3.8a Core differences between the supported Moodle versions
 
-**The only version split in the plugin's own code, and it is not in the notes anywhere else.**
+**Two, and both were found by a CI row rather than by reading the release notes.** Written here
+because neither was in the notes anywhere else: one lived in a commit message, the other in
+nothing at all.
+
+#### XML parsing: `core\xml_parser`, new in 5.1
+
 `core\xml_parser` arrived in **Moodle 5.1** -- MDL-86256 moved the XML parsing classes into
 autoloaded namespaces in August 2025 -- and `qtype_coderunner` supports 5.0, so three sites ask
 `class_exists('\core\xml_parser')` and fall back to `xmlize()`:
@@ -384,7 +389,27 @@ which is precisely the version where the other branch is taken.
 
 **Raising the floor to 5.1 was considered and rejected on 14 December 2026.** Three guards is not
 a reason to stop a 5.0 site installing CodeRunner 6; the arguments that would carry it are CI
-time and 5.0's support status, not code tidiness.
+time and 5.0's support status, not code tidiness. (Raising it to 5.1 would not have helped with
+the split below in any case, which needs 5.2.)
+
+#### Duplicating a course module: `cmactions::duplicate()`, new in 5.2
+
+**This one was failing silently for three weeks**, and is the clearest argument for the CI step
+that found it. `core_courseformat\local\cmactions::duplicate()` was implemented by MDL-86858 on
+10 November 2025, a month after 5.1 branched, so it exists on 5.2 and later only. The manager's
+`backup_restore_test::test_duplicating_a_quiz_does_not_copy_its_questions`, written on 23
+November 2026, called it directly -- and therefore died on the 5.0 and 5.1 rows with *Call to
+undefined method*, from the day it was written, unnoticed because **nothing ran the manager's
+suite in CI at all**. The question type's workflow began running it on 14 December and both rows
+failed at once, on the first run of the new step.
+
+The fix is the same shape as the XML one and for the same reason: `duplicate_module()` is present
+on every supported version, but from 5.2 it carries a `#[\core\attribute\deprecated]` and calls
+`\core\deprecation::emit_deprecation()`, and an unexpected debugging message fails a Moodle unit
+test. So the test asks `method_exists()` and takes the old route when the new one is absent,
+passing a `cm_info` because both implementations want one. Both branches were exercised on the
+development site before pushing: the new one as it stands, and the old one by forcing the guard
+false and consuming the deprecation with `assertDebuggingCalled()`.
 
 ### 3.9 Question banks do not exist when the question type upgrades
 
@@ -2385,6 +2410,14 @@ data instead: which contexts hold questions with `prototypetype <> 0`. That is s
 knowledge of the structure, and finds every such bank rather than one. The block exists at all
 because the ordinary listing counts questions with `prototypetype = 0`, so a bank of nothing but
 prototype questions appears nowhere in it -- 13 such banks on the development site.
+
+**The step added in the same breath earned itself back on its first run.** The question type's
+workflow now runs the manager's PHPUnit suite, because nothing else did -- the manager has no
+workflow of its own and `moodle-plugin-ci phpunit` runs only the plugin under test. Its first run,
+on 14 December, failed the 5.0 and 5.1 rows on a three-week-old test that had never been executed
+on either: see section 3.8a's second half. The testing philosophy is unchanged and is the author's
+of 12 December -- the tests belong in the manager, CodeRunner owns the running of them -- but
+"belongs in the manager" had quietly meant "runs on one developer's machine only".
 
 **And the pre-qbank branches went with it**, by the author's ruling of 14 December: there is no
 point carrying code for Moodle versions that lack a question bank module, since `mod_qbank` is in
