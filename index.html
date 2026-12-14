@@ -625,7 +625,7 @@ built-in question types, anything more advanced than that requires
 an understanding of how CodeRunner works.</p>
 <p>The block diagram below shows the components of CodeRunner and the path taken
 as a student submission is graded.</p>
-<p><img src="http://coderunner.org.nz/pluginfile.php/145/mod_page/content/2/coderunnerarchitecture.png" width="473" height="250" /></p>
+<p><img src="images/2-coderunnerarchitecture.png" width="473" height="250" /></p>
 <p>Following through the grading process step by step:</p>
 <ol>
 <li>For each of the test cases, the <a href="http://twig.sensiolabs.org/">Twig template engine</a>
@@ -2257,8 +2257,8 @@ generally recommended; if you do this, make sure that you award a mark in the
 range 0 to the number of marks allocated to the test case.</p>
 <p>The following two images show the student's result table after submitting
 a fully correct answer and a partially correct answer, respectively.</p>
-<p><img alt="right answer" src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/15/Selection_052.png" /></p>
-<p><img alt="partially right answer" src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/15/Selection_053.png" /></p>
+<p><img alt="right answer" src="images/15-selection_052.png" /></p>
+<p><img alt="partially right answer" src="images/15-selection_053.png" /></p>
 <h3 id="a-more-advanced-grading-template-example">A more advanced grading-template example</h3>
 <p>A template-grader can also be used to grade programming questions when the
 usual graders (e.g. exact or regular-expression matching of the program's
@@ -2331,9 +2331,9 @@ result = {'got': output, 'fraction': mark}
 print(json.dumps(result))
 </code></pre>
 <p>The following figures show this question in action.</p>
-<p><img alt="right answer" src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_061.png" />
-<img alt="Insufficient iterations" src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_060.png" />
-<img alt="Syntax error" src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_062.png" /></p>
+<p><img alt="right answer" src="images/23-selection_061.png" />
+<img alt="Insufficient iterations" src="images/23-selection_060.png" />
+<img alt="Syntax error" src="images/23-selection_062.png" /></p>
 <p>Obviously, writing questions using template graders is much harder than
 using the normal built-in equality based grader. It is usually possible to
 ask the question in a different way that avoids the need for a custom grader.
@@ -2501,7 +2501,7 @@ as Python: put the gap specifier after some leading spaces and every line the
 student types into it starts with those same spaces. All lines of a given gap
 share a common width, which grows and shrinks together as the student types.</p>
 <p>For example (a case in which the source is test0):</p>
-<p><img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/31/Screenshot%20from%202023-08-29%2016-50-18.png" /></p>
+<p><img src="images/31-screenshot-from-2023-08-29-16-50-18.png" /></p>
 <p>Since the STUDENT_ANSWER with this UI is just a list of the strings the student entered into
 the gaps, the answer can't be just executed as is. Instead the template code must insert
 the gap strings back into the original code. See the section <a href="https://coderunner.org.nz/mod/page/view.php?id=568">The Ace Gapfiller UI</a> 
@@ -2587,7 +2587,7 @@ questions where the student is asked to draw or edit a graph. By default the
 Graph UI, which was developed for Finite State Machines, draws directed graphs,
 allows nodes to be marked as <em>Accept</em> states and allows incoming start edges.
 For example:</p>
-<p><img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/30/Selection_309.png" /></p>
+<p><img src="images/30-selection_309.png" /></p>
 <p>Clicking the Help button on the graph canvas displays information on how to
 draw graphs.</p>
 <h4 id="serialisation_3">Serialisation</h4>
@@ -2881,9 +2881,9 @@ essentially gives them a mini-IDE for each question. Their test code is
 saved alongside their answer when they submit ("Check") their question answer.</p>
 <p>Prior to opening the scratchpad, the student sees something like the following
 (where they have already written their answer):</p>
-<p><img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/33/ScratchpadUI1.png"></p>
+<p><img src="images/33-scratchpadui1.png"></p>
 <p>In use, the scratchpad UI looks like this:</p>
-<p><img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/33/ScratchpadUI2.png"></p>
+<p><img src="images/33-scratchpadui2.png"></p>
 <p>Note that the student has the choice of running the scratchpad code in isolation
 or of running code consisting of their question answer followed by their
 scratchpad code.</p>
@@ -3383,7 +3383,7 @@ administrator. There are several additional configuration options:</p>
       "Try it!" boxes. For example, here's a screenshot from a quiz at the University of
       Canterbury introducing Python <em>for</em> loops to students who have already learnt <em>while</em> loops.
       Students can run the code directly in the web page, edit it, rerun, etc.</p>
-<p><img src="https://coderunner.org.nz/pluginfile.php/145/mod_page/content/3/Screenshot%20from%202025-09-02%2016-26-30.png" width="700" /></p>
+<p><img src="images/3-screenshot-from-2025-09-02-16-26-30.png" width="700" /></p>
 <p>See the 
   <a href="https://coderunner.org.nz/mod/page/view.php?id=545">demo page for the Ace in line filter </a>
   for more examples.</p>
@@ -3905,5 +3905,5 @@ needs to make on each question.</p>
 
 <!--
 MkDocs version : 1.6.1
-Build Date UTC : 2026-12-08 02:36:05.362172+00:00
+Build Date UTC : 2026-12-14 20:48:10.799485+00:00
 -->
