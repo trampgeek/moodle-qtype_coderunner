@@ -315,9 +315,6 @@ and *behat* for acceptance testing (which drives Moodle through a virtual browse
 has extensive test suites of both sorts, so if your Moodle installation includes test environments
 you might wish to test the CodeRunner installation.
 
-CodeRunner 6 has two test suites, because it is two plugins: the question type's own and the
-prototype manager's. Both are worth running, and the second is the quicker of the two.
-
 Tests that run code need a reachable Jobe server, named in a configuration file that
 you have to create. Copy
 
@@ -329,7 +326,8 @@ run with no Jobe server reports a few dozen skipped tests and no failures.
 
 #### Running PHPUnit
 
-Initialise the phpunit environment, then run each suite:
+Initialise the phpunit environment, then run the test suites for both the qtype\_coderunner
+and the local\_coderunner\_manager plugins.
 
     cd <moodlehome>
     sudo php public/admin/tool/phpunit/cli/init.php
@@ -353,46 +351,67 @@ qtype plugin, which fully exercises the prototype manager anyway.
 Initialise the behat environment and run tests as follows:
 
     cd <moodlehome>
-    sudo php public/admin/tool/behat/cli/init.php
-    sudo -u www-data vendor/bin/behat --testsuite="qtype_coderunner_testsuite"
+    php public/admin/tool/behat/cli/init.php       # once; several minutes
+
+    # Behat needs a webdriver. The simplest is chromedriver matching your Chrome:
+    chromedriver --port=4444 --url-base=/wd/hub &
+
+    vendor/bin/behat --config <behat_dataroot>/behatrun/behat/behat.yml \
+        --tags=qtype_coderunner
+
 
 Feel free to [email the principal developer](mailto:richard.lobb@canterbury.ac.nz) if you have problems
 with the installation.
 
 ## Uninstalling CodeRunner
 
-Like any question-type plugin, CodeRunner can be uninstalled using the *Uninstall*
-link in the Moodle *Manage plugins* page. BUT in order for that link to be
-present (for any question type), the system checks to see if there are any questions
-of that type present. If so, the link is silently not displayed.
+Uninstalling CodeRunner isn't possible if you have site users who have attempted quizzes
+that used CodeRunner questions, as their attempts recorded in the database
+would be left referencing a nonexisting plugin. However
+if you have installed CodeRunner for brief testing and no longer wish to use it, you should be
+also to uninstall it as follows (although restoring to a backup prior to the install is likely
+to be much easier).
 
-So, you need to do the following before the Uninstall link is displayed:
+To uninstall CodeRunner you need to uninstall the three plugins you installed initially.
+All three can be uninstalled by a system administrator
+using the *Uninstall*
+link in the Moodle *Manage plugins* page. BUT in order for that link to be
+present for the question type and prototype manager plugins you will first need
+to delete *all* CodeRunner questions and prototypes respectively. This can be
+a slow process.
+
+You need to do the following:
 
  1. Backup your server.
 
  2. Find any quizzes that use CodeRunner questions and either delete them or
     remove the CodeRunner questions from them. If you don't do this, then when
-    you try to delete the questions from the question bank (step 2) they will simply be
+    you try to delete the questions from the question bank (step 3) they will simply be
     hidden rather than properly deleted.
 
- 3. Remove all the user-defined CodeRunner questions.
+ 3. Delete all the CodeRunner questions in all courses.
 
- 4. Uninstall the prototype manager (*local_coderunner_manager*), which holds the question
-    types and whose tables go with it. This requires Moodle administrator level privileges.
-    Uninstall it after the question type rather than before: the question type declares it as a
+ 4. You should then find the Uninstall link showing for CodeRunner in the Manage plugins page.
+    If not, you must still have some CodeRunner questions hidden away somewhere. If you
+    have CLI admin rights, you should be able to find them with the SQL command:
+
+        select id, category, name from mdl_question where qtype='coderunner';
+
+    Alternatively, use the
+    CodeRunner question bank browser, accessible via the CodeRunner Management page, for
+    each course that might contain CodeRunner questions.
+
+ 5. Using the prototype manager, delete all question prototypes from all courses, including
+    the site prototypes and built-in prototypes.
+
+ 6. You should now be able to uninstall the prototype manager (*local_coderunner_manager*) via
+    the site administrator's manage plugins page.
+    It needs to be uninstalled after the question type rather than before, as
+    the question type declares it as a
     dependency.
 
-You should then find the Uninstall link showing for CodeRunner in the Manage plugins page.
-If not, you must still have some CodeRunner questions hidden away somewhere. If you
-have admin rights, you should be able to find them with the SQL command:
+  6. Lastly, remove the qbehaviour_adaptive_adapted_for_coderunner plugin. 
 
-    select id, category, name from mdl_question where qtype='coderunner';
-
-If you have a lot of coderunner questions you *may* be able to just delete all the coderunner
-questions SQL but I'd be very reluctant to do that myself as it will break
-the database integrity and I'm not sure that the subsequent plugin deletion
-will clean up the mess. Certainly any quizzes referring to deleted questions
-will break (but of course they're going to break anyway if you uninstall CodeRunner).
 
 ## The Architecture of CodeRunner
 
@@ -403,7 +422,7 @@ an understanding of how CodeRunner works.
 The block diagram below shows the components of CodeRunner and the path taken
 as a student submission is graded.
 
-<img src="http://coderunner.org.nz/pluginfile.php/145/mod_page/content/2/coderunnerarchitecture.png" width="473" height="250" />
+<img src="images/2-coderunnerarchitecture.png" width="473" height="250" />
 
 Following through the grading process step by step:
 
@@ -2262,9 +2281,9 @@ range 0 to the number of marks allocated to the test case.
 The following two images show the student's result table after submitting
 a fully correct answer and a partially correct answer, respectively.
 
-![right answer](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/15/Selection_052.png)
+![right answer](images/15-selection_052.png)
 
-![partially right answer](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/15/Selection_053.png)
+![partially right answer](images/15-selection_053.png)
 
 ### A more advanced grading-template example
 A template-grader can also be used to grade programming questions when the
@@ -2345,9 +2364,9 @@ the student's *my_sqrt* function with 1000 random numbers in the range
 
 The following figures show this question in action.
 
-![right answer](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_061.png)
-![Insufficient iterations](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_060.png)
-![Syntax error](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_062.png)
+![right answer](images/23-selection_061.png)
+![Insufficient iterations](images/23-selection_060.png)
+![Syntax error](images/23-selection_062.png)
 
 
 Obviously, writing questions using template graders is much harder than
@@ -2557,7 +2576,7 @@ share a common width, which grows and shrinks together as the student types.
 
 For example (a case in which the source is test0):
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/31/Screenshot%20from%202023-08-29%2016-50-18.png" />
+<img src="images/31-screenshot-from-2023-08-29-16-50-18.png" />
 
 Since the STUDENT_ANSWER with this UI is just a list of the strings the student entered into
 the gaps, the answer can't be just executed as is. Instead the template code must insert
@@ -2655,7 +2674,7 @@ Graph UI, which was developed for Finite State Machines, draws directed graphs,
 allows nodes to be marked as *Accept* states and allows incoming start edges.
 For example:
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/30/Selection_309.png" />
+<img src="images/30-selection_309.png" />
 
 Clicking the Help button on the graph canvas displays information on how to
 draw graphs.
@@ -2966,11 +2985,11 @@ saved alongside their answer when they submit ("Check") their question answer.
 Prior to opening the scratchpad, the student sees something like the following
 (where they have already written their answer):
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/33/ScratchpadUI1.png">
+<img src="images/33-scratchpadui1.png">
 
 In use, the scratchpad UI looks like this:
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/33/ScratchpadUI2.png">
+<img src="images/33-scratchpadui2.png">
 
 Note that the student has the choice of running the scratchpad code in isolation
 or of running code consisting of their question answer followed by their
@@ -3570,7 +3589,7 @@ The two primary uses of the web service within CodeRunner are:
       Canterbury introducing Python *for* loops to students who have already learnt *while* loops.
       Students can run the code directly in the web page, edit it, rerun, etc.
 
-      <img src="https://coderunner.org.nz/pluginfile.php/145/mod_page/content/3/Screenshot%20from%202025-09-02%2016-26-30.png" width="700" />
+      <img src="images/3-screenshot-from-2025-09-02-16-26-30.png" width="700" />
 
       See the 
       [demo page for the Ace in line filter ](https://coderunner.org.nz/mod/page/view.php?id=545)
