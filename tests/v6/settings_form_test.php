@@ -481,12 +481,18 @@ final class settings_form_test extends \advanced_testcase {
     }
 
     /**
-     * Asking for Ace registers the scripts and a wrapper for each code field
-     * on show, and touches nothing else.
+     * Asking for Ace registers a wrapper for each code field on show, and
+     * touches nothing else.
      *
-     * This runs the real path, so it fails if the question type renames
-     * load_ace() or the wrapper module — the coupling decision 22 records as
-     * undeclarable, and therefore worth a test.
+     * This runs the real path, so it fails if the question type renames the
+     * wrapper module — the coupling decision 22 records as undeclarable, and
+     * therefore worth a test.
+     *
+     * **It no longer registers Ace itself**, and that is the point of the
+     * `load_ace()` assertion below rather than an oversight. Since 15 December
+     * 2026 the UI plugins load Ace through `qtype_coderunner/aceloader`, which
+     * knows when the script has arrived instead of polling for it; this method
+     * asking PHP for a copy as well would put a second `ace.js` on the page.
      */
     public function test_requiring_ace_registers_the_question_types_wrapper(): void {
         global $PAGE;
@@ -496,9 +502,15 @@ final class settings_form_test extends \advanced_testcase {
 
         settings_form::require_ace([form_section::TEMPLATE], 'python3');
 
+        // Nothing in this plugin calls it any more, which is exactly why it
+        // needs a test: `filter_ace_inline` is released separately and calls
+        // it directly, so installed copies break silently if it is renamed or
+        // removed. The manager is not a party to this -- it reaches Ace
+        // through require_ace() above, which ships in the same release as
+        // whatever it calls.
         $this->assertTrue(
             method_exists(\qtype_coderunner_util::class, 'load_ace'),
-            'The question type no longer offers load_ace(), which the manager depends on.'
+            'load_ace() is gone, and installed releases of filter_ace_inline call it.'
         );
 
         // Ace on each code field, and the script that keeps an inherited one

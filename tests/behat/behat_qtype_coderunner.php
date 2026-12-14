@@ -1186,8 +1186,32 @@ class behat_qtype_coderunner extends behat_base {
 
         $driver = $this->getSession()->getDriver();
         $this->spin(
-            function() use ($driver, $xpath) {
-                return (bool) $driver->find($xpath);
+            function() use ($driver, $xpath, $elname) {
+                if ($driver->find($xpath)) {
+                    return true;
+                }
+                // **The UI having given up is not something to go on waiting
+                // for**, and saying so costs one locator. The wrapper marks the
+                // textarea `uiloadfailed` and puts its own message beside it
+                // when a UI plugin's ready() rejects, which is what a failed
+                // Ace load looks like -- and until this test asked, such a
+                // failure spent the full timeout and then reported *No Ace
+                // editor appeared*, which named Ace and sent two CI
+                // investigations after the wrong thing. The message names the
+                // real reason.
+                $failed = $driver->find(
+                    "//textarea[@name='{$elname}' or contains(@name, '{$elname}')]"
+                    . "[contains(@class, 'uiloadfailed')]"
+                );
+                if ($failed) {
+                    $message = $driver->find("//div[@class='uiloadfailed']");
+                    throw new ExpectationException(
+                        "The UI plugin for '{$elname}' failed to load: "
+                            . ($message ? trim($message->getText()) : 'no reason given'),
+                        $this->getSession()
+                    );
+                }
+                return false;
             },
             false,
             self::get_extended_timeout(),

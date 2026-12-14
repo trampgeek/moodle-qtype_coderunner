@@ -70,7 +70,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define([], function() {
+define(['qtype_coderunner/aceloader'], function(AceLoader) {
 
     var Range;  // Can't load this until ace has loaded.
     const fillChar = " ";
@@ -118,24 +118,17 @@ define([], function() {
      */
     AceGapfillerUi.prototype.ready = function() {
         const t = this;
-        const MAX_WAIT_MS = 3000;
-        const POLL_MS = 50;
         return new Promise(function(resolve, reject) {
-            var elapsed = 0;
-            /**
-             * Poll until window.ace is available, then initialise the editor.
-             */
-            function tryInit() {
-                if (!window.ace) {
-                    elapsed += POLL_MS;
-                    if (elapsed >= MAX_WAIT_MS) {
-                        t.fail = true;
-                        reject(new Error('Ace editor not available'));
-                        return;
-                    }
-                    setTimeout(tryInit, POLL_MS);
-                    return;
-                }
+            // Ace and the modules this plugin needs, loaded by the one door
+            // that knows when Ace has actually arrived. This used to poll
+            // `window.ace` for three seconds and give up.
+            Promise.all([
+                AceLoader.loadAceModule('ace/ext/language_tools'),
+                AceLoader.loadAceModule('ace/ext/modelist'),
+                AceLoader.loadAceModule('ace/range')
+            ]).then(function(modules) {
+                t.modelist = modules[1];
+                Range = modules[2].Range;
                 try {
                     const wrapper = t.wrapper;
                     const focused = t.focused;
@@ -149,9 +142,6 @@ define([], function() {
                         code = t.textArea.dataset.test0;
                     }
 
-                    window.ace.require("ace/ext/language_tools");
-                    Range = window.ace.require("ace/range").Range;
-                    t.modelist = window.ace.require('ace/ext/modelist');
 
                     t.enabled = false;
                     t.contents_changed = false;
@@ -402,8 +392,10 @@ define([], function() {
                     t.fail = true;
                     reject(err);
                 }
-            }
-            tryInit();
+            }).catch(function(err) {
+                t.fail = true;
+                reject(err);
+            });
         });
     };
 

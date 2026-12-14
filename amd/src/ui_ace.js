@@ -33,7 +33,7 @@
 // Thanks to Ulrich Dangel for the initial implementation of Ace within
 // CodeRunner.
 
-define(['core_form/changechecker'], function(ChangeChecker) {
+define(['core_form/changechecker', 'qtype_coderunner/aceloader'], function(ChangeChecker, AceLoader) {
     const GLOBAL_THEME_KEY = 'qtype_coderunner.ace.theme';
     const ACE_DARK_THEME = 'ace/theme/tomorrow_night';
     const ACE_LIGHT_THEME = 'ace/theme/textmate';
@@ -64,33 +64,32 @@ define(['core_form/changechecker'], function(ChangeChecker) {
     }
 
     /**
-     * Initialise the Ace editor, polling until window.ace is available.
-     * Resolves when the editor is ready; rejects (after 3 s) if Ace never loads.
-     * On rejection the caller falls back to showing the raw textarea with an error.
+     * Initialise the Ace editor once Ace itself has loaded.
+     *
+     * Resolves when the editor is ready; rejects if Ace cannot be loaded, or
+     * if building the editor throws. On rejection the caller falls back to
+     * showing the raw textarea with an error, which is why no failure here
+     * leaves a student unable to answer.
+     *
+     * The waiting is {@see module:qtype_coderunner/aceloader}'s: this used to
+     * poll `window.ace` for three seconds and give up, which a loaded server
+     * could outrun.
      * @returns {Promise}
      */
     AceWrapper.prototype.ready = function() {
         const t = this;
-        const MAX_WAIT_MS = 3000;
-        const POLL_MS = 50;
         return new Promise(function(resolve, reject) {
-            var elapsed = 0;
-            /**
-             * Poll until window.ace is available, then initialise the editor.
-             */
-            function tryInit() {
-                if (!window.ace) {
-                    elapsed += POLL_MS;
-                    if (elapsed >= MAX_WAIT_MS) {
-                        t.fail = true;
-                        reject(new Error('Ace editor not available'));
-                        return;
-                    }
-                    setTimeout(tryInit, POLL_MS);
-                    return;
-                }
-                // window.ace is available; wait for fonts before Ace measures character metrics.
-                document.fonts.ready.then(function() {
+            // Ace, then the two extensions this plugin uses, which Ace fetches
+            // from the directory it loaded itself from. They were page scripts
+            // of their own until now, and a second race of the same kind.
+            Promise.all([
+                AceLoader.loadAceModule('ace/ext/language_tools'),
+                AceLoader.loadAceModule('ace/ext/modelist')
+            ]).then(function(modules) {
+                t.modelist = modules[1];
+                // Fonts before Ace measures character metrics.
+                return document.fonts.ready;
+            }).then(function() {
                 try {
                     const textarea = t.textarea;
                     const wrapper = t.wrapper;
@@ -98,8 +97,6 @@ define(['core_form/changechecker'], function(ChangeChecker) {
                     const params = t.params;
                     const lang = t.lang;
 
-                    window.ace.require("ace/ext/language_tools");
-                    t.modelist = window.ace.require('ace/ext/modelist');
 
                     t.editNode = document.createElement('div');
                     t.editNode.style.resize = 'none';
@@ -170,13 +167,14 @@ define(['core_form/changechecker'], function(ChangeChecker) {
 
                     t.fail = false;
                     resolve();
-                } catch(err) {
+                } catch (err) {
                     t.fail = true;
                     reject(err);
                 }
-                });
-            }
-            tryInit();
+            }).catch(function(err) {
+                t.fail = true;
+                reject(err);
+            });
         });
     };
 

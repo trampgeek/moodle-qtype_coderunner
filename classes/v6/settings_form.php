@@ -1116,13 +1116,13 @@ class settings_form {
     ): void {
         global $PAGE;
 
-        // Unconditional, whatever the checkbox says. This is the only call to
-        // it on the question form's path -- require_answer_box_ui() attaches
-        // the answer box's UI wrapper but never loads Ace itself -- so making
-        // it conditional would take the student answer editor down with the
-        // settings ones. *Template uses ace* governs the code fields here and
-        // never governed the answer box, which runs the question's UI plugin.
-        \qtype_coderunner_util::load_ace();
+        // Ace is **not** requested here any more. The UI plugins load it
+        // themselves, through qtype_coderunner/aceloader, which knows when it
+        // has arrived instead of polling for it; asking PHP for it as well
+        // would put a second copy of ace.js on the page, and running it twice
+        // replaces `window.ace` underneath editors already built from the
+        // first. `qtype_coderunner_util::load_ace()` survives untouched for
+        // older releases of filter_ace_inline, which call it directly.
 
         $inheritable = [];
         foreach ($sections as $section) {

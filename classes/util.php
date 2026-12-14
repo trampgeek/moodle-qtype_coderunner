@@ -37,12 +37,11 @@ class qtype_coderunner_util {
         $uiplugin = $question->uiplugin === null ? 'ace' : strtolower($question->uiplugin);
         if ($uiplugin !== '' && $uiplugin !== 'none') {
             $params = [$uiplugin, $textareaid];  // Params to plugin's init function.
-            if (
-                strpos($uiplugin, 'ace') !== false || strpos($uiplugin, 'html') !== false ||
-                    strpos($uiplugin, 'scratchpad') !== false
-            ) {
-                self::load_ace();
-            }
+            // Ace is not loaded here: a UI plugin that needs it asks
+            // qtype_coderunner/aceloader for it, which resolves when the
+            // script has actually loaded rather than polling. Loading it here
+            // as well would put a second copy on the page. load_ace() itself
+            // stays for filter_ace_inline, which calls it directly.
             $PAGE->requires->js_call_amd('qtype_coderunner/userinterfacewrapper', 'newUiWrapper', $params);
         }
     }
