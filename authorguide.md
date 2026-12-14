@@ -40,13 +40,13 @@ Carry out the following steps:
     * In the *CodeRunner question type* panel, dropdown, select *python3* as the
     question type, set the Answer Box *Rows* field to 6 and *Columns* to 60.
 
-    <img src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/26/Selection_139.png" width="700"/>
+    <img src="docs/images/26-selection_139.png" width="700"/>
 
     * In the *General* Panel, set the *Question name* to *Python sqr function* and
       set the *Question text* to "Write a function *sqr(n)* that returns
       the square of its parameter *n*"
 
-    <img src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/26/The%20General%20section%20of%20the%20question%20authoring%20form.png" width="700"/>
+    <img src="docs/images/26-the-general-section-of-the-question-authoring-form.png" width="700"/>
 
     * In the *Test cases* section, set the first test case to:
 
@@ -54,7 +54,7 @@ Carry out the following steps:
         - Expected output: `9`
         - Use as example: checked
 
-    <img src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/26/Selection_142.png" width="700"/>
+    <img src="docs/images/26-selection_142.png" width="700"/>
 
     * In the *Test cases* section, set the second test case to:
 
@@ -87,7 +87,7 @@ Carry out the following steps:
 1. Click *Check*
 
 You should now be looking at a page like the following:
-<img src="http://coderunner.org.nz/pluginfile.php/56/mod_page/content/26/256c94b89a769060b65955759c2a8a3ed518557e.png" width="700"/>
+<img src="docs/images/26-256c94b89a769060b65955759c2a8a3ed518557e.png" width="700"/>
 
 Congratulations. You just wrote your first CodeRunner question.
 

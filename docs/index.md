@@ -389,7 +389,7 @@ an understanding of how CodeRunner works.
 The block diagram below shows the components of CodeRunner and the path taken
 as a student submission is graded.
 
-<img src="http://coderunner.org.nz/pluginfile.php/145/mod_page/content/2/coderunnerarchitecture.png" width="473" height="250" />
+<img src="images/2-coderunnerarchitecture.png" width="473" height="250" />
 
 Following through the grading process step by step:
 
@@ -2161,9 +2161,9 @@ range 0 to the number of marks allocated to the test case.
 The following two images show the student's result table after submitting
 a fully correct answer and a partially correct answer, respectively.
 
-![right answer](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/15/Selection_052.png)
+![right answer](images/15-selection_052.png)
 
-![partially right answer](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/15/Selection_053.png)
+![partially right answer](images/15-selection_053.png)
 
 ### A more advanced grading-template example
 A template-grader can also be used to grade programming questions when the
@@ -2244,9 +2244,9 @@ the student's *my_sqrt* function with 1000 random numbers in the range
 
 The following figures show this question in action.
 
-![right answer](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_061.png)
-![Insufficient iterations](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_060.png)
-![Syntax error](http://coderunner.org.nz/pluginfile.php/56/mod_page/content/23/Selection_062.png)
+![right answer](images/23-selection_061.png)
+![Insufficient iterations](images/23-selection_060.png)
+![Syntax error](images/23-selection_062.png)
 
 
 Obviously, writing questions using template graders is much harder than
@@ -2448,7 +2448,7 @@ share a common width, which grows and shrinks together as the student types.
 
 For example (a case in which the source is test0):
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/31/Screenshot%20from%202023-08-29%2016-50-18.png" />
+<img src="images/31-screenshot-from-2023-08-29-16-50-18.png" />
 
 Since the STUDENT_ANSWER with this UI is just a list of the strings the student entered into
 the gaps, the answer can't be just executed as is. Instead the template code must insert
@@ -2546,7 +2546,7 @@ Graph UI, which was developed for Finite State Machines, draws directed graphs,
 allows nodes to be marked as *Accept* states and allows incoming start edges.
 For example:
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/30/Selection_309.png" />
+<img src="images/30-selection_309.png" />
 
 Clicking the Help button on the graph canvas displays information on how to
 draw graphs.
@@ -2857,11 +2857,11 @@ saved alongside their answer when they submit ("Check") their question answer.
 Prior to opening the scratchpad, the student sees something like the following
 (where they have already written their answer):
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/33/ScratchpadUI1.png">
+<img src="images/33-scratchpadui1.png">
 
 In use, the scratchpad UI looks like this:
 
-<img src="https://coderunner.org.nz/pluginfile.php/56/mod_page/content/33/ScratchpadUI2.png">
+<img src="images/33-scratchpadui2.png">
 
 Note that the student has the choice of running the scratchpad code in isolation
 or of running code consisting of their question answer followed by their
@@ -3370,7 +3370,7 @@ The two primary uses of the web service within CodeRunner are:
       Canterbury introducing Python *for* loops to students who have already learnt *while* loops.
       Students can run the code directly in the web page, edit it, rerun, etc.
 
-      <img src="https://coderunner.org.nz/pluginfile.php/145/mod_page/content/3/Screenshot%20from%202025-09-02%2016-26-30.png" width="700" />
+      <img src="images/3-screenshot-from-2025-09-02-16-26-30.png" width="700" />
 
       See the 
       [demo page for the Ace in line filter ](https://coderunner.org.nz/mod/page/view.php?id=545)
