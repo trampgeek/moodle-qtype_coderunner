@@ -419,17 +419,43 @@ Although it's straightforward to write simple questions using the
 built-in question types, anything more advanced than that requires
 an understanding of how CodeRunner works.
 
-The block diagram below shows the components of CodeRunner and the path taken
-as a student submission is graded.
+### An introduction to CodeRunner question types
+
+In its initial out-of-the-box configuration, CodeRunner supports a number of
+different question types, such as *python3*, *java_class*, *java_program* etc. Each question
+type defines a large number of parameters (*settings*) such as the programming language, execution parameters,
+user interface, and time and memory limits. One particularly important setting is the 
+*template* that defines how the executable program should be
+assembled from the student submission and the author's tests.
+
+The set of all parameters
+for executing a question of some particular type, excluding its specific attributes like the question's 
+specification and test cases, is defined by its *prototype*, which is essentially just another name
+for a CodeRunner question type.
+
+The set of all prototypes is managed by a support plugin called the *prototype manager*.
+Question authors can access this directly and define their own prototypes, allowing almost arbitrarily
+complex question types to be defined. The author can even design their own user interfaces in
+JavaScript. Custom question types are built on top of existing question types
+in a multilayered form called a *prototype chain*. 
+
+Question prototypes are explained in more detail in the section [Question types](#question-types-in-more-detail).
+
+<img src="images/2-coderunnersettings.png" width="620" height="372"
+alt="The CodeRunner plugin merges a question's prototype chain and overrides to get its settings" />
+
+### Grading a question
+
+The block diagram below shows a simplified version of the flow of data
+as a student submission is graded. It assumes the question's settings have all been obtained from
+its question type (the question's "prototype"); that process (setting *resolution*) happens only
+once, when the question is first loaded. For the purposes of this discussion the most
+important setting is the template -- a [Twig](http://twig.sensiolabs.org/) document 
 
 <img src="images/2-coderunnerarchitecture.png" width="473" height="250" />
 
 Following through the grading process step by step:
 
-1. First the question's settings are resolved: it asks its question type for every setting it
-does not override itself, that type asks the type it was built on, and so on to *Site defaults*.
-This happens once, when the question is loaded, so what follows works from one settled set of
-values and never consults the question type again.
 1. For each of the test cases, the [Twig template engine](http://twig.sensiolabs.org/)
 merges the student's submitted answer with
 the question's template together with code for this particular test case to yield an executable program.
@@ -445,8 +471,7 @@ with a preliminary compilation step.
 1. The output from the grader is a "test result object" which contains
    (amongst other things) "Expected" and "Got" attributes.
 1. Every step from the Twig expansion onwards is repeated for all testcases, giving an
-   array of test result objects (not shown explicitly in the figure). The resolution of the
-   settings is not repeated: it happened once, before any of this.
+   array of test result objects (not shown explicitly in the figure).
 1. All the test results are passed to the CodeRunner question renderer,
    which presents them to the user as the Results Table. Tests that pass
    are shown with a green tick and failing ones shown with a red cross.
@@ -464,7 +489,7 @@ The above description is somewhat simplified, in the following ways:
     which are usually tested with different standard inputs, so multiple
     execution runs are required. Furthermore, even with write-a-function questions
     that do have a combinator template,
-    CodeRunner will revert to running tests one-at-a-time (still using the combinator
+    CodeRunner will fall back to running tests one-at-a-time (still using the combinator
     template) if running all tests in the one program gives some form of runtime error,
     in order that students can be
     presented with all test results up until the one that failed.
@@ -492,7 +517,7 @@ The above description is somewhat simplified, in the following ways:
     See the section on [Grading with templates](#grading-with-templates) for
     more information.
 
-## Question types
+## Question types in more detail
 
 CodeRunner comes with question types for the common languages and ways of asking — write a
 function, write a program, write a class — and you can build your own on top of them whenever the
@@ -505,10 +530,10 @@ Each question records which prototype it is built on and only the settings it wa
 a prototype is the one place to change a compiler flag, a time limit or a style check for all the
 questions built on it.
 
-A prototype is **not** a question, which is the one thing to unlearn if you are coming from
+A prototype is **not** represented as a (pseudo) question, which is the one thing to unlearn if you are coming from
 CodeRunner 5. Prototypes live in the prototype manager, a companion plugin that CodeRunner
 installs alongside itself, rather than in a question bank — so there are no special questions to
-damage by accident, and no way to break a question type by duplicating or moving a question. A
+damage by accident, and no way to break a question type by renaming, duplicating or moving a question. A
 prototype may itself be built on another prototype, so a question's settings are resolved along a
 *chain* that ends at a single site-wide prototype called *Site defaults*.
 
@@ -536,9 +561,11 @@ unlimited flexibility in controlling the execution, grading and result
 display; see the section [Grading with templates](#grading-with-templates).
 
 The EqualityGrader is recommended for most normal use, as it
-encourages students to get their output exactly correct; they should be able to
-resubmit almost-right answers for a small penalty, which is generally a
-better approach than trying to award part marks.
+encourages students to get their output exactly correct. CodeRunner allows question authors
+to specify a penalty regime to be applied to submissions, such as 0, 10, 20, ... . 
+The initial penalty (zero in this case) should be small so that students can correct trivial
+errors in their submissions at little or no cost. This is generally a
+better approach than trying to award part marks for not-quite-right answers.
 
 Although very powerful, regular expression graders are 
 likely to confuse students who are unfamiliar with regular expressions, as
@@ -565,26 +592,31 @@ section.
 ### Choosing the question type
 
 The first section of the question authoring form is headed **CodeRunner question type**, and
-choosing from it is the first thing to do when writing a question: everything below it is read
-from the type you choose, so the rest of the form is drawn afresh each time you change it.
+choosing from it is the first thing to do when writing a question: much of what follows below it depends
+on the type you choose, so the rest of the form is redrawn each time the question type is changed.
 
 The menu is labelled *Question type* and its entries are grouped by where the type comes from —
 **This course** first, then **Site** — with each course's types indented under the type they were
-built on, so a family stays together. Beside each name is its one-line summary, which is what the
-type's author wrote to tell you when to use it.
+built on, to make the inheritance chain apparent. 
 
-Three things sit around the menu:
+<img src="images/coderunner type selection.png" width="620" height="372"
+alt="Choosing a course and a CodeRunner question type" />
 
- * **A *From ... use ...* pair**, shown only when you can reach more than one library. The first
-   menu chooses a course, the second the type within it, so you can build a question on another
-   course's question type as readily as on your own. Which courses you are offered is not a
-   sharing setting that somebody has to switch on: you are offered a course if you may manage
-   CodeRunner questions in it, and every author is offered the site library. See
-   [Sharing a question type between courses](#sharing-a-question-type-between-courses), which has
+If the question author has access to more than one course, and if any of the other courses have
+custom prototypes, the question-type selector is presented as a  **A *From ... use ...* pair**.
+The first menu chooses a course, the second the type within it, so you can build a question on another
+course's question type as readily as on your own. Which courses you are offered is not a
+sharing setting that somebody has to switch on: you are offered a course if you may manage
+CodeRunner questions in it, and every author is offered the site library. See
+[Sharing a question type between courses](#sharing-a-question-type-between-courses), which has
    a warning worth reading before you rely on it.
- * **The chain**, in small grey type beside the menu, as `Site defaults › python3 ›
+
+When a particular question type is selected, the following additional information appears:
+
+ * **The chain**, in small grey type beside the menu, e.g. `Site defaults › python3 ›
    python3_scratchpad`. It reads left to right from the most general to the type you chose, and it
    is the order in which the question's settings are resolved.
+ * **A brief summary of the question type**.
  * **The *Question type details* panel**, collapsed below. It holds the documentation the type's
    author wrote, and is the manual for the type you are about to use.
 
@@ -608,17 +640,24 @@ checkbox:
 
  * Ticked, the question takes the value from its prototype — or from that prototype's parent, and
    so on up the chain — and the note beside the field says where it comes from, for example
-   *Inherited from python3_scratchpad*. Change the prototype later and the question follows.
+   *Inherited from python3_scratchpad*. If any prototype in the chain publishes a changed value,
+   the question will be updated to track that change the next time the question is loaded.
+   Settings that can be seen in the displayed question (e.g.
+   penalty regime) will be immediately visible when the page is refreshed. Those that affect
+   execution (e.g. language, time limit) will take affect on the next run (Check/Precheck). Note that
+   this differs from how changes to the question's own fields (specification, test cases etc) are
+   handled: Moodle creates a new question version during editing and the new version does not
+   take effect until a new question *attempt* is begin.
  * Unticked, the question holds its own value and stops following the chain for that one field.
-   Nothing else is affected: overriding the template does not freeze the memory limit.
 
-That is the difference most worth understanding. A question overrides the fields it needs and no
-others, so a prototype remains the one place to fix a compiler flag, a time limit or a style
-check for every question built on it.
+The key fact here is that a question overrides the fields it needs and no
+others, so a prototype is the place to fix a setting for every question built on it.
 
 **Template parameters are merged rather than replaced.** A question's template parameters are
 combined with those of its prototype and its ancestors, so a question can set one parameter
 without restating the rest. The same is true of a prototype and *its* parent.
+
+The same applies to [*UI parameters*](#ui-parameters).
 
 **Prototypes may be built on prototypes.** A chain can be as deep as you find useful, and it
 always ends at *Site defaults*, a single site-wide prototype holding the values that apply when
@@ -626,8 +665,8 @@ nothing else sets them. A site administrator can edit *Site defaults*; it cannot
 
 A question whose prototype cannot be found reports *Missing or broken prototype* when attempted,
 and says so in the editor. That is rare in CodeRunner 6, since a question refers to its prototype
-directly rather than by name, but it can happen if the prototype is deleted or if a question
-arrives from another site without it. The editor explains both ways out: install or create a
+directly rather than by name, but it can happen in some broken import or backup-restore 
+scenarios. The editor explains both ways out: install or create a
 question type of the name the question is asking for, which repairs every question waiting for
 it, or choose the type the question should use and save.
 
