@@ -1,5 +1,14 @@
 # CHANGE HISTORY
 
+### December 17 2026, 5.10.11
+ * Fix regression: stop stripping trailing newlines from the test case fields.
+ * Security fix: prevent a teacher in one course from viewing the mark trajectory of
+   one of their own students in a different course to which they did not have access.
+ * Bug fix: mark-trajectory CSV files were not downloading.
+ * Security fix: prevent teachers from crafting an XSS attack on students via unescaped
+   CodeRunner question authoring fields (#304,#305,#306,#307). Although a teacher can 
+   insert scripts directly in pages anyway so this isn't a significant flaw.
+
 ### December 1 2026, 5.10.10
  * New: a prototype health check, backported from CodeRunner 6 and reached from the
    *Prototype management* section of the CodeRunner management page. For a chosen course, or
