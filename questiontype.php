@@ -1652,10 +1652,29 @@ class qtype_coderunner extends question_type {
     }
 
 
-    /** Utility func: remove all '\r' chars from $s and also trim trailing newlines */
+    /**
+     * Utility func: remove all '\r' chars from $s.
+     *
+     * Trailing newlines are deliberately not trimmed. From 2014 until August
+     * 2026 this function's comment claimed that they were, but the test
+     * compared a one-character substr against '\n' in single quotes -- a
+     * two-character string -- so the loop never ran once. Making the code
+     * match the comment (093f6a1d) re-enabled a trim that nothing had relied
+     * on for twelve years, and broke every question whose stdin ends in a
+     * blank line to mark end of input.
+     *
+     * Nothing needs it. Every consumer that should ignore trailing whitespace
+     * strips it at the point of use: the equality and near-equality graders
+     * clean both sides, the regex grader rtrims the expected value, the result
+     * table tidies and rtrims what it displays, and an all-blank column is
+     * found with trim() rather than by storing a trimmed value. Trimming here
+     * would change only what the sandbox is fed as stdin and what a template
+     * or a custom grader sees -- the data an author means literally.
+     *
+     * @param string $s the text to filter.
+     * @return string the text with every '\r' character removed.
+     */
     private function filter_crs($s) {
-        $s = str_replace("\r", "", $s);
-        $s = rtrim($s, "\n");
-        return $s;
+        return str_replace("\r", "", $s);
     }
 }
