@@ -58,6 +58,21 @@
 
 define(['jquery'], function($) {
     /**
+     * Escape the HTML special characters in a value so it is inserted into the
+     * table markup as text rather than as live HTML.
+     * @param {*} value The value to escape.
+     * @returns {string} The escaped value.
+     */
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    /**
      * Constructor for the TableUI object.
      * @param {string} textareaId The ID of the html textarea.
      * @param {int} width The width in pixels of the textarea.
@@ -164,7 +179,7 @@ define(['jquery'], function($) {
             widthIndex = 1;
             html += "<th style='padding-top:8px;text-align:center;width:" + width + "%' scope='row'>";
             if (iRow < this.uiParams.row_labels.length) {
-                html += this.uiParams.row_labels[iRow];
+                html += escapeHtml(this.uiParams.row_labels[iRow]);
             }
             html += "</th>";
         }
@@ -180,12 +195,12 @@ define(['jquery'], function($) {
             html += "<td style='padding:2px;margin:0,width:" + width + "'%>";
             if (this.rowsPerCell == 1) {
                 // Use input element for 1-row cells.
-                html += `<input type="text" class="table_ui_cell" style="${cellStyle}" value="${value}"${disabled}>`;
+                html += `<input type="text" class="table_ui_cell" style="${cellStyle}" value="${escapeHtml(value)}"${disabled}>`;
 
             } else {
                 // Use textarea elements everywhere else.
                 html += `<textarea class="table_ui_cell" rows="${this.rowsPerCell}"`;
-                html += ` style="${cellStyle}resize:vertical;"${disabled}>${value}</textarea>`;
+                html += ` style="${cellStyle}resize:vertical;"${disabled}>${escapeHtml(value)}</textarea>`;
             }
             html += "</td>";
         }
@@ -209,7 +224,7 @@ define(['jquery'], function($) {
             for(let iCol = 0; iCol < this.numDataColumns; iCol++) {
                 html += "<th style='width:" + this.columnWidths[colIndex] + "%'>";
                 if (iCol < this.uiParams.column_headers.length) {
-                    html += this.uiParams.column_headers[iCol];
+                    html += escapeHtml(this.uiParams.column_headers[iCol]);
                 }
                 colIndex++;
                 html += "</th>";
