@@ -392,6 +392,7 @@ $string['mgmt_tool_downloadattempts_anon_title'] = 'Download Quiz Attempts (Anon
 $string['mgmt_tool_downloadattempts_desc'] = 'Export quiz attempt data for analysis. Download student submissions, code responses, and results in various formats for grading review and analysis.';
 $string['mgmt_tool_downloadattempts_title'] = 'Download Quiz Attempts';
 $string['mgmt_tool_prunehistory_desc'] = 'Trim prototype change histories back to their most recent versions, across every course. Each prototype keeps its published version and any unpublished draft whatever happens. Shows what it would remove before removing anything.';
+$string['mgmt_tool_prunehistory_desc_course'] = 'Trim the change histories of the question types this course owns back to their most recent versions. Each type keeps its published version and any unpublished draft whatever happens, and site-wide types are not touched. Shows what it would remove before removing anything.';
 $string['mgmt_tool_prunehistory_title'] = 'Prune Prototype History';
 $string['cleanuplegacy_button'] = 'Delete these prototype questions';
 $string['cleanuplegacy_done'] = 'Deleted {$a->entries} legacy prototype question(s), {$a->deleted} version(s) in all.';

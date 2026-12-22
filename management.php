@@ -239,18 +239,21 @@ if (!$courseid || $courseid == SITEID) {
 }
 
 // Pruning is the manager's, because the history it trims is the manager's
-// table; it is reached from here because this is where a site administrator
-// looks for maintenance. Offered only at site level, since it is a pass over
-// every course's library rather than over the one being browsed.
-if (!$courseid || $courseid == SITEID) {
-    display_tool_card(
-        get_string('mgmt_tool_prunehistory_title', 'qtype_coderunner'),
-        get_string('mgmt_tool_prunehistory_desc', 'qtype_coderunner'),
-        '/local/coderunner_manager/prunehistory.php',
-        'fa fa-scissors',
-        'warning'
-    );
-}
+// table; it is reached from here because this is where someone looks for
+// maintenance. Offered in a course as well as at site level: a teacher who
+// writes a question type in their own course and edits it a dozen times has a
+// history to trim, and it is theirs to trim. The page scopes itself from the
+// course id, so in a course it offers that course's own types and leaves the
+// site's alone.
+display_tool_card(
+    get_string('mgmt_tool_prunehistory_title', 'qtype_coderunner'),
+    $courseid && $courseid != SITEID
+        ? get_string('mgmt_tool_prunehistory_desc_course', 'qtype_coderunner')
+        : get_string('mgmt_tool_prunehistory_desc', 'qtype_coderunner'),
+    '/local/coderunner_manager/prunehistory.php' . ($courseid ? '?courseid=' . $courseid : ''),
+    'fa fa-scissors',
+    'warning'
+);
 
 echo html_writer::end_tag('div'); // Row.
 
