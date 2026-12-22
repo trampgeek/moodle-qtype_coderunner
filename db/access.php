@@ -40,9 +40,16 @@ $capabilities = [
     ],
 
     // Who can access the CodeRunner management dashboard.
+    //
+    // Write, with the same risks as moodle/question:editall, because that is
+    // what it actually permits: creating, editing, re-parenting and deleting
+    // prototypes, and moving questions between them in bulk. A prototype's
+    // template is Twig that runs against every question built on it, so the
+    // exposure is at least that of editing the questions one by one. The name
+    // says "dashboard", which is how this came to be declared read-only.
     'qtype/coderunner:management' => [
-        'riskbitmask' => 0,
-        'captype'     => 'read',
+        'riskbitmask' => RISK_SPAM | RISK_XSS,
+        'captype'     => 'write',
         'contextlevel' => CONTEXT_COURSE,
         'archetypes'  => [
             'editingteacher' => CAP_ALLOW,
