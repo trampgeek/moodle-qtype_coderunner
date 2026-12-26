@@ -550,8 +550,8 @@ class OutputDisplayArea {
         inputEl.addEventListener("keyup", (e) => {
             if (e.key === "Enter") {
                 const line = inputEl.value;
-                inputEl.remove();
-                this.textDisplay.innterHTML += line; // Perhaps this should be sanitized.
+                // Keep the submitted text visible until the next run replaces the output.
+                inputEl.replaceWith(line);
                 this.prevRunSettings[1] += line + "\n";
                 this.runCode(...this.prevRunSettings, false);
             }
