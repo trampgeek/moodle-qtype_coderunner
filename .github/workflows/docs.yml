@@ -6,22 +6,21 @@ name: Deploy Documentation
 # them. A help string can therefore link to the series its own release
 # documents.
 #
-# `Version6` is deliberately NOT a trigger yet. Mike owns the whole layout of
-# the gh-pages branch, and the published site is still the flat, unversioned
-# build. The first mike deploy has to be the one that establishes 5.x as the
-# default version, and that can only come from `master`, because mike publishes
-# the checkout it runs in. A deploy from `Version6` before then would replace
-# the live CodeRunner 5 site with a /6.x/ directory and no default, which is
-# exactly what must not happen while 6.0 is unreleased.
-#
-# So the order is: give `master` this same workflow and push it, which puts
-# /5.x/ up and points the root at it; check coderunner.org.nz still serves the
-# 5.x documentation; then add `Version6` to the branches below.
+# The order of the first two deploys mattered, and is recorded because it
+# explains why this file reached `master` before it reached `Version6`. Mike
+# owns the whole layout of the gh-pages branch, and until 28 December 2026 the
+# published site was still the flat, unversioned build, so the first mike
+# deploy had to come from `master` to establish 5.x as the default: a deploy
+# from `Version6` before that would have replaced the live CodeRunner 5 site
+# with a /6.x/ directory and no default at all. That deploy has now been made,
+# `/5.x/` is up and the root redirects to it, so `Version6` publishes `/6.x/`
+# from here on.
 on:
   push:
     branches:
       - master
       - main
+      - Version6
 
 jobs:
   deploy-docs:

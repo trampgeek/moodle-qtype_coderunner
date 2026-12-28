@@ -2375,7 +2375,12 @@ the first mike deploy has to be the one that establishes 5.x as the default vers
 first would replace the live CodeRunner 5 site with a `/6.x/` directory and no default. So: give
 `master` the same `docs.yml` and `mkdocs.yml` and push it, which puts `/5.x/` up and points the
 root at it; check `coderunner.org.nz` still serves the 5.x documentation; then add `Version6` to
-the branches in `docs.yml`. The ordering is recorded in the workflow's own comments as well, since
+the branches in `docs.yml`. **`coderunner.org.nz` is a demo site rather than the documentation
+host**, which is `trampgeek.github.io/moodle-qtype_coderunner/` -- but it carries the link most
+people follow to reach the documentation at all, so what that link lands on after the root is
+redirected is the check that matters, and it is a check on the demo site's link rather than on
+anything mike publishes. Note it is a University of Canterbury server and is down over the
+Christmas--New Year break, so the check waits until it is back. The ordering is recorded in the workflow's own comments as well, since
 that is where someone will be standing when it matters.
 
 **One thing to check when the root is first redirected.** The CodeRunner 5 plugin in the wild has
@@ -2383,6 +2388,29 @@ help strings linking to the bare site root with a fragment, as `.../moodle-qtype
 Mike puts a redirect at the root, and whether it carries the fragment through to `/5.x/` decides
 whether those links still land on their heading or merely on the top of the page. Worth loading
 one after the 5.x deploy.
+
+**Done, 28 December 2026, and the fragment survives.** `master` took the two files and the deploy
+ran green; `/5.x/` is up on mkdocs-material 9.8.3 serving 5.10.6, `versions.json` lists `5.x`, and
+the root is mike's redirect. That redirect is
+`window.location.replace("5.x/" + window.location.search + window.location.hash)`, so a fragment
+*is* carried through and the in-the-wild links land on their heading — but only with JavaScript:
+the `<noscript>` fallback is a bare `<meta http-equiv="refresh" content="1; url=5.x/">` that drops
+it. `Version6` was then added to the workflow's branches.
+
+**Two things the plan did not anticipate.** The Google Search Console verification file, which
+lives in `docs/` and so was published at the site root, **survived** the deploy: mike writes only
+its version directory, `versions.json` and the root `index.html`, and leaves other root files
+alone. That was expected to break and did not, so nothing had to be re-added — but the file is now
+at the root by inheritance rather than because anything puts it there, and a future `mkdocs
+gh-deploy --force` or `mike delete --all` would remove it. The same inheritance leaves the whole
+previous flat build orphaned at the root: `css/`, `js/`, `img/`, `images/`, `search/`, `404.html`,
+`search.html`, `stylesheets/` and a now-stale `sitemap.xml` that still lists the old unversioned
+URLs. Harmless to readers, since the root redirects, but worth pruning — and the stale
+`sitemap.xml` is the one piece that could actively mislead Search Console.
+
+**`master` also carried a committed `site/` directory**, 35 files of generated mkdocs output that
+`Version6` had removed and gitignored months before; the same commit untracked it and added
+`/site` to `master`'s `.gitignore`.
 
 ### M8a. The dead code the removals left behind
 
