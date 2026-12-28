@@ -1,5 +1,10 @@
 [
   {
+    "version": "6.x",
+    "title": "6.x",
+    "aliases": []
+  },
+  {
     "version": "5.x",
     "title": "5.x",
     "aliases": []
