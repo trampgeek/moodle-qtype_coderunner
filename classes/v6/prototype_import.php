@@ -192,6 +192,7 @@ class prototype_import {
             'skipped' => [],
             'unchanged' => [],
             'refused' => [],
+            'draftsdiscarded' => [],
             'namedonly' => $plan['namedonly'],
             'problem' => $plan['problem'],
         ];
@@ -341,7 +342,7 @@ class prototype_import {
             return;
         }
 
-        $created[$definition->uuid] = self::add_version($entry, $definition, $repo);
+        $created[$definition->uuid] = self::add_version($entry, $definition, $repo, $done);
         $done['versioned'][] = $entry['name'];
     }
 
@@ -433,13 +434,30 @@ class prototype_import {
      * never a built-in twice over, because {@see local_copy_of()} has already
      * redirected the match to the layer where there is one.
      *
+     * **An outstanding draft goes**, because publishing a version ends one.
+     * Recorded in $done rather than merely allowed to happen: the author of
+     * the draft may well be the person running the import, and the editor
+     * opens a draft in preference to the published version, so a draft left
+     * behind would hide the content just imported and revert it if published.
+     *
      * @param array $entry the plan entry.
      * @param object $definition the definition the file carried.
      * @param prototype_repository $repo the repository to write through.
+     * @param array $done what happened, by reference.
      * @return int the id of the prototype now holding the file's content.
      */
-    private static function add_version(array $entry, object $definition, prototype_repository $repo): int {
+    private static function add_version(
+        array $entry,
+        object $definition,
+        prototype_repository $repo,
+        array &$done
+    ): int {
         $prototype = $repo->get_or_fail($entry['localid']);
+        // Asked before the first write, since the split publishes a version of
+        // its own and so would be the one that ended the draft.
+        if ($prototype->has_draft()) {
+            $done['draftsdiscarded'][$prototype->name] = $prototype->draftversion->version;
+        }
         if ($prototype->builtin) {
             $prototype = $repo->split_builtin($prototype);
         }

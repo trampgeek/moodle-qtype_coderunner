@@ -134,6 +134,86 @@ final class prototype_import_test extends \advanced_testcase {
     }
 
     /**
+     * An import onto a prototype with an unpublished draft discards the draft,
+     * and says which one it discarded.
+     *
+     * The discard is what keeps a draft related to the published version: left
+     * alone it would be older than the version just imported, which the editor
+     * opens in preference to it, so the author would see stale content with no
+     * sign of what arrived and publishing it would revert the import. Losing
+     * it silently is the part that would be indefensible, so the report is
+     * tested alongside the behaviour.
+     */
+    public function test_an_import_discards_an_outstanding_draft_and_says_so(): void {
+        $this->library_file();
+        $child = $this->by_name('child');
+
+        $this->repo->save_new_version(
+            $child,
+            new override_set(['penaltyregime' => '0, 0, 50, ...'], 'child'),
+            $child->parentid(),
+            'a newer release',
+            ''
+        );
+        $xml = prototype_export::file_for([$this->by_name('base'), $this->by_name('child')], $this->repo);
+        $this->repo->save_new_version(
+            $this->by_name('child'),
+            new override_set(['penaltyregime' => '10, 20, ...'], 'child'),
+            $child->parentid(),
+            '',
+            ''
+        );
+
+        // The author is part way through an edit of their own when the file
+        // arrives.
+        $drafted = $this->repo->save_draft(
+            $this->by_name('child'),
+            new override_set(['penaltyregime' => 'MINE'], 'child'),
+            $child->parentid()
+        );
+        $draftversion = $drafted->draftversion->version;
+
+        $done = prototype_import::apply($xml, $this->courseid);
+
+        $this->assertSame(['child'], $done['versioned']);
+        $this->assertSame(
+            ['child' => $draftversion],
+            $done['draftsdiscarded'],
+            'The import must name the draft it discarded, or the author never learns of it.'
+        );
+        $this->assertFalse(
+            $this->by_name('child')->has_draft(),
+            'A draft older than the version just imported was left behind.'
+        );
+        $this->assertSame(
+            '0, 0, 50, ...',
+            $this->repo->chain_for($this->by_name('child')->id)->resolve()->get('penaltyregime'),
+            "The file's value must be what the prototype now resolves to."
+        );
+    }
+
+    /**
+     * An import that touches nothing reports no discarded drafts, so the
+     * sentence is absent rather than empty.
+     */
+    public function test_an_import_that_changes_nothing_discards_no_draft(): void {
+        $xml = $this->library_file();
+        $drafted = $this->repo->save_draft(
+            $this->by_name('child'),
+            new override_set(['penaltyregime' => 'MINE'], 'child'),
+            $this->by_name('child')->parentid()
+        );
+
+        $done = prototype_import::apply($xml, $this->courseid);
+
+        $this->assertSame([], $done['draftsdiscarded']);
+        $this->assertTrue(
+            $this->repo->get_or_fail($drafted->id)->has_draft(),
+            'Nothing was published, so nothing should have ended the draft.'
+        );
+    }
+
+    /**
      * Importing the same file twice changes nothing the second time.
      */
     public function test_re_importing_is_idempotent(): void {
