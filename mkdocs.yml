@@ -1,5 +1,29 @@
 site_name: CodeRunner
+site_url: https://trampgeek.github.io/moodle-qtype_coderunner/
+
 theme:
-    name: readthedocs
+    name: material
+    features:
+      - navigation.top
+      - content.code.copy
+      - search.highlight
+
 extra_css:
   - stylesheets/extra.css
+
+# The design document, the implementation notes, the milestones record and the
+# mockups are development records rather than user documentation. They stay in
+# the repository but out of the published site: with no `nav:` mkdocs builds
+# every file under `docs/` and generates the navigation from the file tree, so
+# without this they become public pages and the home page's *Next* button
+# points at the milestones document.
+exclude_docs: |
+  v6/
+
+# Each line of development publishes as its own version, so that the 5.x
+# documentation stays at /5.x/ while CodeRunner 6 is served at /6.x/. The
+# version names are the series rather than the release, so that a link in a
+# help string survives a point release. See `.github/workflows/docs.yml`.
+extra:
+  version:
+    provider: mike
