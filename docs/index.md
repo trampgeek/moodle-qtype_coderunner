@@ -3294,7 +3294,7 @@ name with a different meaning.
 ### Versions, drafts and publishing
 
 Every save of a prototype creates a new version, and questions always resolve their settings
-using the verstion that is *current*
+using the version that is *current*
 when the question is loaded. The editor also offers *Save as draft*, which stores
 your work without changing what
 questions see, and *Publish the draft* when you are ready. This allows you to work on a prototype
@@ -3303,6 +3303,13 @@ changing until you publish.
 
 The version history is kept, with the commit message you gave, and an earlier version can be
 opened and republished. A long history can be trimmed from the management page.
+
+A prototype has at most one draft, and it always relates to the published version. So anything
+that publishes a new version ends the draft: not only your own *Save as new version*, but also a
+CodeRunner upgrade or *Reinstall built-in types* rewriting a built-in you were editing, an import
+adding a version to a type you had a draft against, and the redundant-support-files script. Each
+of those says which drafts it discarded, in its notification, its cron log or its output. If you
+have a draft you care about, publish or copy it before importing over the same type.
 
 A draft is not only a safe place to park unfinished work; it is also a way to test any changes
 before going live with it. The bulk tester has a *Test against prototype drafts* checkbox, which resolves
@@ -3427,11 +3434,10 @@ In the explicit case the prototype importer says what it will do before it does 
 
 Two further pages exist for tidying up.
 
-**Prune prototype history.** A prototype's history grows with every save and nothing removes it.
+**Prune prototype history.** A prototype's history grows with every save.
 This page trims every prototype on which you have editing rights back to a number of recent
-versions that you choose, always
-keeping the published version and any unpublished draft whether or not they fall inside that
-number. It shows exactly what would go before anything is removed. Note that it is permanent, and
+versions that you choose, always keeping at least the published version and any unpublished
+draft. It shows exactly what would go before anything is removed. Note that it is permanent, and
 that it also removes any support files held only by the versions it discards.
 
 **Reinstall built-in types** (site administrators only). This puts back any built-in question type that has gone missing and
@@ -3444,7 +3450,7 @@ See [Built-in question types](#built-in-question-types) for how that works.
 ## Creating your own question types
 
 A question type of your own is a prototype that sets only what it needs to and inherits the
-rest. It is made in the prototype manager described above, and once made it behaves exactly as
+rest. It is made in the prototype manager, and once made it behaves exactly as
 a built-in does: authors choose it from the question type menu and override what they need.
 
 ### Two ways to make one
@@ -3464,20 +3470,18 @@ before.
 
 ### Documenting your question type
 
-Two fields on a prototype exist purely to explain it to the authors who will use it, and both are
-worth writing properly.
+There are two fields that explain a prototype to the authors who will use it.
 
-The **one-line summary** appears beside the type's name in the question author's menu, so it is
-what someone reads when deciding whether this is the type they want.
+The **one-line summary** of the currently selected prototype is displayed beside its name
+to help the author decide if it's the one they want.
 
-The **Documentation** field is what authors read in the *Question type details* panel when they
-choose your type. It is the manual for your question type: what the student is expected to
-submit, what the test cases should look like, which template parameters it understands and what
-they do. A type with no documentation is one that only its author can use.
+The **Documentation** field of the currently selected prototype
+is available in the *Question type details* panel. It is the manual for the question type and should explain what it does
+and how to use it, including details of any template parameters.
 
 ### Prototype template parameters
 
-It is generally best to avoid overriding fields in individual questions, because if your
+It is generally best to avoid overriding the template in individual questions, because if your
 requirements change you will find yourself editing every question you overrode. To reduce the
 need for that, and also to reduce the proliferation of question types, use the
 `template parameters` field of your prototype to give parameterised behaviour.
@@ -3503,10 +3507,11 @@ them, so a question sets the one parameter it cares about and inherits the rest.
 When a question is prepared for display and execution:
 
    1. Resolve the question's chain: its prototype, that prototype's parent, and so on.
-   1. Merge the template parameters of every layer, the question's own last.
+   1. Merge the template parameters of every layer starting with the Site defaults (the root of the prototype chain) through to the question itself.
    1. If *TwigAll* is set, apply Twig to all fields except the template, using the merged
       template parameters as the environment for Twig.
-   1. When the student submits their answer, use the merged template parameters plus the student
+   1. When the student submits their answer, use the merged template parameters,
+   the template and the student's
       answer to construct the program to be run.
    1. Execute the program.
 
@@ -3519,7 +3524,7 @@ execution time limit.
 
 ## Supporting or implementing new languages
 
-Most authors seem to assume that if they wish to write CodeRunner questions
+Users often assume that if they wish to write CodeRunner questions
 that use a language not directly supported by the Jobe sandbox, they must
 first modify the Jobe code to support the new language. That is not the case, although
 the required language does of course need to be installed on the Jobe server. A much
@@ -3529,21 +3534,21 @@ a Python subprocess. Indeed, in recent years at the University of Canterbury
 nearly all new question types have been scripted in Python, even those using
 languages built into Jobe. For
 example, the question type we now use for all question in the C programming
-course is a Python3 question type parses the student's C program and performs
+course is a Python3 question type that parses the student's C program and performs
 lots of checks on things like function length and use of various C constructs
 before compiling and running the submitted code.
 
 The template code below shows a simple example in which a Python prototype is used to define a
 new question type *c\_via\_python* that mimics the built-in *c\_program* question type but
-provides more flexibility. To create the new question type using this template, open the
-prototype manager and press *New prototype*, then:
+provides more flexibility. To create the new question type using this template, proceed as follows.
 
+ 1. Open theprototype manager and press *New prototype*.
  1. Enter *c\_via\_python* as the name.
  1. Choose the scope: this course, or the site if you are an administrator and want the type
     available everywhere.
  1. Choose *python3* as the parent, so that everything you do not set — the sandbox, the
     language, the limits — is inherited from it.
- 1. Replace the *Template* with the template code below.
+ 1. Replace the *Template* field with the template code below.
  1. Untick *Is combinator*.
  1. Set *Ace language* to *c*, so that students' code is edited as C even though the template
     is Python.
@@ -3605,7 +3610,7 @@ distribution, and can be brought in with the manager's import.
 
 The above is just a general template and some languages will need additional
 tweaks, e.g. to set up required environment variables. One user tells me that
-he had to redirect stderr output to stdout in the call to subprocess.check_output
+he had to redirect stderr output to stdout in the call to `subprocess.check_output`
 when using R, because it apparently writes some messages and warnings to
 stderr while still returning a 0 ('SUCCESS') exit code. In another example,
 the same user reports that Erlang requires the HOME environment variable to
@@ -3883,69 +3888,41 @@ The scripts are:
     onto a new server. Certainly full backups should be taken before running this script.
 
  1. *Download quiz attempts*
-    This script
-    displays a list of all quizzes available to the logged in user,
-    allowing them to download a spreadsheet of all submissions to a selected quiz
-    by all students. The downloaded spreadsheet is suitable for off-line analysis,
+    This script lists the quizzes of the course you choose that have at least one
+    finished attempt, and
+    allows you to download a spreadsheet of all submissions to a selected quiz
+    by all students. Only courses in which you have the `moodle/grade:viewall`
+    capability are offered. The downloaded spreadsheet is suitable for off-line analysis,
     and includes information not available in the exported Moodle responses
     file, such as all intermediate submissions and prechecks and the time of
     each such action.
 
-    The download can be in either csv or excel format. The exported
+    The download can be in csv, ods or Excel format. The exported
     Excel spreadsheet can then be opened in Excel or Open Office and saved as
     csv.
 
+    A second management entry, *Download Quiz Attempts (Anonymized)*, does the same
+    thing except that the student's first name, last name and email are replaced by
+    a single hashed email column. It is intended for research use subject to ethics
+    approval.
+
     The download format is complicated and requires a good understanding of
-    Moodle's database scheme. The following query is used, with each row of the
-    result being output as a single spreadsheet row.
+    Moodle's database scheme. The tables the download draws on are `quiz_attempts`,
+    `question_attempts`, `question_attempt_steps` and `question_attempt_step_data`;
+    they are defined in `mod/quiz/db/install.xml` and `lib/db/install.xml`,
+    and Marcus Green's
+    [Moodle database schema browser](https://www.examulator.com/er/output/index.html)
+    is a more readable view of the same thing. Each student action, such as an
+    answer submission, yields
+    several near-identical spreadsheet rows, one per (name, value) pair recorded
+    for that step; which pairs appear depends on the question type and on the
+    action. To restrict the volume of data, names beginning with an underscore, or
+    with a hyphen then an underscore, are excluded - except for `-_rawfraction`
+    and `_testoutcome`, which are kept.
 
-        SELECT
-            concat(quiza.uniqueid, qasd.attemptstepid, qasd.id) as uniquekey,
-            quiza.uniqueid as quizattemptid,
-            timestart,
-            timefinish,
-            u.firstname,
-            u.lastname,
-            u.email,
-            qatt.slot,
-            qatt.questionid,
-            quest.name as qname,
-            slot.maxmark as mark,
-            qattsteps.timecreated as timestamp,
-            FROM_UNIXTIME(qattsteps.timecreated,'%Y/%m/%d %H:%i:%s') as datetime,
-            qattsteps.fraction,
-            qattsteps.state,
-            qasd.attemptstepid,
-            qasd.name as qasdname,
-            qasd.value as value
-
-        FROM {user} u
-        JOIN {quiz_attempts} quiza ON quiza.userid = u.id AND quiza.quiz = :quizid
-        JOIN {question_attempts} qatt ON qatt.questionusageid = quiza.uniqueid
-        JOIN {question_attempt_steps} qattsteps ON qattsteps.questionattemptid = qatt.id
-        JOIN {question_attempt_step_data} qasd on qasd.attemptstepid = qattsteps.id
-        JOIN {question} quest ON quest.id = qatt.questionid
-        JOIN {quiz_slots} slot ON qatt.slot = slot.slot AND slot.quizid = quiza.quiz
-
-        WHERE quiza.preview = 0
-        AND (qasd.name NOT RLIKE '^-_' OR qasd.name = '-_rawfraction')
-        AND (qasd.name NOT RLIKE '^_' OR qasd.name = '_testoutcome')
-        AND quest.length > 0
-        ORDER BY quiza.uniqueid, timestamp;
-
-    This query gives rise to multiple near-identical rows for a single student
-    action (e.g. answer submission), with different (qasdname, value) pairs.
-    ['qasdname' is
-    the `name` column of the question-attempt-step-data table and `value` is
-    the value associated with that name. The set of such (key, value) pairs
-    depends on the question type and the particular user action being recorded.]
-    Currently, so-called "behaviour variables" - those containing an underscore - are
-    not included in the export, except for the '-_rawfraction' variable. This
-    is to restrict the volume of data, but the decision may change in the future.
-
-    Processing of the raw spreadsheet is somewhat complicated. The file
-    `quizsubmissions.py` included in the git repository defines Python classes to
-    simplify the process. The statements
+    Rather than make sense of all that yourself, use the file
+    `quizsubmissions.py`, included in the git repository, which defines Python classes
+    giving a more convenient view of the data. The statements
 
         from quizsubmissions import QuizSubmissions
         submission_data = QuizSubmissions(csvfilename)
@@ -3955,7 +3932,7 @@ The scripts are:
 
     For example
 
-        submission-data['rjl83'].submissions[2].get_answer()
+        submission_data['rjl83'].submissions[2].get_answer()
 
     returns the final answer submitted by student `rjl83` to question 2.
 
@@ -4025,7 +4002,7 @@ function and some [extra escapers](https://github.com/trampgeek/moodle-qtype_cod
 ### When a question is first instantiated.
 
 When a student starts a quiz, an instance of each question in the quiz has
-be be created. It's at the point that any environmental context, such as
+to be created. It's at that point that any environmental context, such as
 the student's name, plus any randomisation, gets established. To ensure that
 any randomisation done by the template remains locked in to all subsequent
 views and attempts of the question within this quiz by the current student, a
@@ -4035,42 +4012,69 @@ is used for all subsequent randomisation except that the question
 author can explicitly call the *set_random_seed* function to use a different
 seed, such as the student's ID number.
 
+The question's prototype chain is *not* resolved here. It is resolved when the
+question is loaded from the database, and the resolved settings, together with
+the list of layers the chain is made of, are recorded in the question so that
+everything below can read them without further database access. By the time an
+attempt starts, the chain is already present. Note that the chain includes the
+question's own layer as its last member: a question that inherits nothing still
+has a chain, of one layer.
+
 The process of initialising a question ready for display can be described
 by the following pseudocode for the (hypothetical) function `create_question_instance`, 
 
 ```python
-def process_template_params(question):
+def process_template_params(layer):
     """Support function - applies the template parameter preprocessor,
-       if there is one.
+       if there is one, to one layer's own template parameters.
     """
-    if question.preprocessor == 'twig':
-        set_twig_environment(question.random_seed, question.student)
-        return twig_expand(question.template_params)
-    elif question.language is not None:
-        return run_jobe_program(question.preprocessor,
-           question.seed, question.student, question.template_params)
+    if layer.preprocessor == 'twig':
+        set_twig_environment(layer.random_seed, layer.student)
+        return twig_expand(layer.template_params)
+    elif layer.language is not None:
+        return run_jobe_program(layer.preprocessor,
+           layer.seed, layer.student, layer.template_params)
+
+
+def merged_parameters(question):
+    """Support function - the template parameters of every layer of the
+       prototype chain, merged, with the nearer layer winning. The question's
+       own layer is the last member of the chain, so its parameters win over
+       everything it inherits.
+
+       The result is cached in the attempt's step data under a signature
+       covering every layer's raw parameters and language plus the chain's
+       layer labels, so a later page load re-evaluates only if something in
+       the chain has changed. Inserting a prototype that contributes no
+       parameters of its own still counts as a change.
+    """
+    if signature_saved_in_step(question) == parameter_layers_signature(question):
+        return saved_parameters_from_step(question)
+    parameters = {}
+    for layer in question.chain:    # Root layer first
+        parameters = merge_json(parameters, process_template_params(layer))
+    save_parameters_in_step(question, parameters)
+    return parameters
 
 
 def create_question_instance(question):
     """ Initialise a question for display"""
 
-    # Set up the environment
+    # Set up the environment. The prototype chain is already resolved; see above.
     question.student = get_current_moodle_user_info()
-    question.chain = resolve_prototype_chain(question.prototype_id)
+    question.quiz = get_current_quiz_info()
     question.random_seed = make_new_random_seed()
 
-    # Process the template parameters of every layer, the question's own last
-    question.template_params = {}
-    for layer in question.chain + [question]:
-        question.template_params = merge_json(
-            question.template_params, process_template_params(layer))
+    question.parameters = merged_parameters(question)
 
     if question.twigall:
-        # Twig expand question text, sample answer, answer preload, penalty_regime,
-        # all test case fields and global extra. The just-computed
-        # template parameters provide (most of) the twig environment.
+        # Twig expand the question text, general feedback, sample answer,
+        # answer preload, global extra, prototype extra, penalty regime and UI
+        # parameters, plus the testcode, stdin, expected and extra fields of
+        # every test case. The just-computed template parameters provide (most
+        # of) the twig environment.
         set_twig_environment(question.random_seed,
-            question.student, question.template_params)
+            question.student, question.quiz, question.parameters)
         for each twiggable attribute of question:
             question.attribute = twig_expand(question.attribute)
     save_question_instance(question)
@@ -4130,50 +4134,96 @@ memory or maximum runtime.
 ```python
 def grade_response(question, student_answer, attachments, is_precheck):
     # Grade the current submission and return a table of test results
-    if question.answer plus current set of attachments has already been graded:
-        return cached results
-    test_cases = select_subset_of_tests(question.testcases, is_precheck)
+    if this step already holds a test outcome recorded with the same
+            is_precheck setting:
+        return that outcome      # Not just a cache: it is also what renders
+                                 # the result table on a page reload.
+
+    # Which tests are run depends both on whether this is a precheck run and
+    # on the question's precheck *setting* (Disable, Empty, Examples, Selected
+    # or All).
+    test_cases = select_subset_of_tests(question.testcases,
+                                        is_precheck, question.precheck)
+
+    # The special template parameters are set up for both the combinator and
+    # the one-test-at-a-time path below, since each needs them.
+    run_params = dict(question.parameters)
+    run_params['STUDENT_ANSWER'] = student_answer
+    run_params['IS_PRECHECK'] = is_precheck
+    run_params['ANSWER_LANGUAGE'] = answer_language  # Multilanguage questions
+    run_params['ATTACHMENTS'] = attached_filenames
+
     run_results = None
     if question.is_combinator and (template grader is being used or
         question.allow_multiple_stdins or all stdins are empty strings):
-        # Try running the combinator. If something breaks, e.g. a
-        # testcase times out, the result will be None.
-        question.template_params['STUDENT_ANSWER'] = student_answer
-        question.template_params['QUESTION'] = question
-        question.template_params['IS_PRECHECK'] = is_precheck
-        run_results = run_combinator(question)
+        run_results = run_combinator(question, run_params)
     if run_results is None:
         run_results = []
         for each test in test_cases:
-            run_results.append(run_single_testcase(question, test)
+            run_results.append(run_single_testcase(question, run_params, test))
     return run_results
 ```
+
+Two different caches are involved, and only the first is shown above. The
+outcome of grading a submission is stored with the attempt step, so revisiting
+a graded step costs nothing. Separately, and only if the administrator has
+enabled it, the sandbox keeps a cache of *runs*, keyed on the program, its
+language, the standard input, the files (by content hash), the sandbox
+parameters and the Jobe server, so two students submitting identical code are
+not run twice; that is the cache the
+[Runs-cache purger](#administrator-scripts) empties. Including the server in
+the key means that changing the Jobe server setting effectively flushes it. The second cache is why the
+test case `id` and `questionid` fields are stripped before a combinator run:
+question versioning changes the `questionid` on every save, which would
+otherwise make every cache entry a miss.
 
 The algorithms used in `run_combinator` and `run_single_testcase` are
 
 ```python
-def run_combinator(question):
-    question.template_params['TESTCASES'] = question.test_cases
-    program_to_run = twig_expand(question.template, question.template_params)
+def run_combinator(question, run_params):
+    run_params['TESTCASES'] = question.test_cases
+    program_to_run = twig_expand(question.template, run_params)
     run_result = run_job_on_jobe(program_to_run, question.run_language)
-    if run_result is OK:
-        if question.grader is 'template':
-            test_results = extract_mark_and_result_table_etc(run_result)
-        else:
-            individual_tests = split_with_testsplitter(outcome)
-            test_results = grade_all_tests(individual_tests)
-    else:
-        test_results = None
 
+    if run_result.error is not OK:
+        # The sandbox itself failed - unreachable, overloaded, and so on.
+        # Reported as a sandbox error; the tests are *not* retried singly.
+        test_results = sandbox_error_outcome(run_result)
+    elif question.grader is 'template':
+        test_results = extract_mark_and_result_table_etc(run_result)
+    elif run_result.result is COMPILATION_ERROR:
+        # Reported as a syntax error, and again not retried singly.
+        test_results = syntax_error_outcome(run_result.cmpinfo)
+    elif run_result.result is SUCCESS:
+        individual_tests = split_with_testsplitter(run_result.output)
+        if len(individual_tests) == len(question.test_cases):
+            test_results = grade_all_tests(individual_tests)
+        else:
+            # The template's output did not split into one chunk per test,
+            # which is a fault in the template rather than in the answer. A
+            # "broken combinator" error, not retried singly either.
+            test_results = broken_combinator_outcome()
+    else:
+        # Everything else - a runtime error, a timeout, a memory limit, an
+        # illegal syscall. Only here does the caller fall back to running the
+        # tests one at a time, which is how a single misbehaving test case is
+        # isolated from the rest.
+        test_results = None
 ```
 
 ```python
-def run_single_test_case(question, test):
-    question.template_params['TEST'] = test
-    program_to_run = twig_expand(question.template, question.template_params)
+def run_single_testcase(question, run_params, test):
+    run_params['TEST'] = test
+    program_to_run = twig_expand(question.template, run_params)
     run_result = run_job_on_jobe(program_to_run, question.run_language) 
     return grade_test(run_result) 
 ```
+
+In both, `twig_expand` adds three more things to the environment before
+expanding: `QUESTION`, `STUDENT` and `QUIZ`. `QUESTION` is **not** the question
+object itself but a sanitised copy of it, carrying only the fields documented in
+this guide, and with its `parameters` and `uiparameters` being the merged values
+for the whole prototype chain rather than the question's own.
 
 
 ## APPENDIX 2: How programming quizzes should work
