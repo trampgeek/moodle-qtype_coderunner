@@ -1,5 +1,27 @@
 # CHANGE HISTORY
 
+### January 2 2027, 6.0.0
+
+ * CodeRunner 6 takes question types ("prototypes") out of the question bank. A prototype
+   is no longer a question but an object in its own right, managed by the companion CodeRunner prototype
+   manager plugin. The manager's prototype library page displays all the prototypes in a course
+   and allows them to be edited, renamed, duplicated, imported and exported.
+
+ * A prototype can now inherit from another, so a question's settings are
+   resolved along a chain of types rather than from a single parent. Prototypes can also
+   be shared across courses.
+
+ * A question now names its question type by identity rather than by name.
+   Renaming or moving a question type therefore no
+   longer orphans the questions built on it, and prototypes cannot be deleted if there are any
+   questions depending on them.
+
+ * A question can override any subset of the fields inherited from its type.
+   The question editing form shows each inheritable setting beside an *Inherit* checkbox,
+   so it is always plain which values a question takes from its type and which it overrides.
+
+ * Existing questions are migrated automatically and behave exactly as they did before.
+
 ### November 2 2026, 5.10.9
  * Bug fix: get_prototype (and get_all_prototypes) counted hidden question versions, so
    deleting a duplicate prototype in the question bank did not cure the resulting
