@@ -3255,6 +3255,184 @@ Open:
       row now carries the choice, with *skip* still the default; *add a version* is not offered,
       since a version identical to the current one is history saying nothing happened.
 
+42. **Moving and deleting the questions of a question type are two more verbs on the per-question
+    selection, and both are core's own operation underneath.**
+    Asked for by the author on 1 January 2027, after restoring a 2025 course and finding 1635
+    questions whose CodeRunner 5 question type no longer existed anywhere. Reparenting them needed
+    a prototype of the missing name to exist first, purely as a handle -- *"the hack of creating a
+    type just as a handle"* -- and then left the real question unanswered: what to do with a
+    thousand questions of a type nobody wants. He framed it as the general case rather than the
+    particular one, CodeRunner 5 having made missing-prototype questions easy to accumulate and
+    CodeRunner 6 making them rare.
+
+    **The question bank browser was considered and set aside.** It can already select by question
+    type -- including a type that does not exist -- and filter by unions of criteria, and it has
+    *Export CSV* and *Export JSON* buttons, so one more button looked like the cheap route. It is
+    not, and the reason is that its buttons are cheap *because they are read-only*:
+    `amd/src/questionbrowser.js` builds a blob and downloads it, with no server round trip, no
+    sesskey, no selection protocol and no capability check on a write path. A *Move* there would
+    have meant building plan, confirm, apply and two capability checks inside a read-only browsing
+    tool that has no checkboxes. The manager's two report pages already have every one of those.
+    The browser is also single-context, where the manager's usage report spans courses -- so for
+    the abandoned-type case it is the *less* capable surface, not the more.
+
+    **Only the per-question page carries them**, which the author settled on 2 January 2027 after
+    seeing them on both. On the course-level report a tick means a whole course, and that is wrong
+    for each verb for its own reason: a selection spanning courses has no sensible single
+    destination bank, since moving one course's questions into another's is of questionable value
+    and liable to confuse; and a course's tick says nothing about which of its questions depend
+    through a child question type, so a *delete* there would silently leave some behind with nothing
+    on the page to say which. The per-question page shows exactly which those are, by giving them no
+    checkbox. The course-level report keeps the type change alone, which is what it had.
+
+    **Delete is a verb here rather than a trip through a bin category.** The author's first plan
+    was to offer only *Move to*, and leave deletion to the question bank's own bulk delete, on the
+    grounds that reimplementing deletion would be less safe. That rested on a premise worth
+    checking, and checking it overturned it: the protection is not in the bank's UI. It is in
+    `question_delete_question()` in `lib/questionlib.php`, beneath every caller, and
+    `qbank_deletequestion`'s helper adds only a loop and a confirmation string over that call. So
+    the long way round bought no safety and cost an author two tools and a bin category.
+
+    **Neither verb goes through a qbank plugin.** `qbank_bulkmove`'s helper turned out to wrap
+    `question_move_questions_to_category()` in exactly one thing, a per-question
+    `question_require_capability_on($question, 'move')`, which is what the core function's "callers
+    have to do other work" docblock amounts to. Doing that one thing here means nothing is skipped,
+    and it keeps both verbs on plain questionlib, which -- unlike a qbank plugin -- an administrator
+    cannot disable. `version_deleter` in the question type already set this precedent for the delete
+    side, calling `question_delete_question()` directly behind a capability check.
+
+    **Deleted and hidden are reported separately**, because core does not distinguish them in its
+    return: `question_delete_question()` is void, and hides the version rather than deleting it when
+    `questions_in_use()` claims it. So each entry's surviving versions are read back afterwards, and
+    both the preview and the summary say which questions core will keep. A run that deletes fewer
+    than were selected has not failed; it has found attempts. Worth knowing about what counts as use:
+    a teacher's preview does not, neither in core's check -- `question_engine::questions_in_use()`
+    returns false when handed no qubaid condition, and `quiz_questions_in_use()` passes
+    `preview = 0` -- nor in fact, since `question_delete_question()` deletes the previews on its way
+    out.
+
+    **A warning about random draws was built, and then dropped.** `questions_in_use()` never
+    consults `question_set_references`, so a question a *random* slot draws from by category is not
+    in use: core deletes it, the pool silently shrinks, and moving it out of the bank does the same.
+    Both previews named the affected slots for a day, by category scope alone, and it worked -- on
+    the development site it fired on real data first time, naming a drill quiz whose pool two of
+    three selected questions were in. The author dropped it on 2 January 2027 for two reasons, and
+    both are better than the feature. **Moodle does not warn here**, so warning in the manager and
+    not in the question bank makes the two disagree about the same question, which is a worse
+    confusion than the one it prevents. And **by category alone it is useless where it matters**:
+    a course that selects randomly by tag from the whole course -- which is how these are often
+    written -- puts every question in the course in scope, so every question would carry the
+    warning and the warning would mean nothing. Matching tags as well would narrow it, but only by
+    building a second, larger definition of "in use" that core does not share. The right answer is
+    to leave the question where core leaves it.
+
+    **The destination chooser is core's, after two goes at our own.** A hand-built menu came to
+    **233 option groups of one category each** on a real course, because every quiz owned its own
+    category tree before banks became modules and a restore brings every one of them along -- 917
+    such categories against 1051 in real banks on this site. Restricting it to real banks cut that
+    to two groups and 197 categories, which rendering showed was still an unreadable flat
+    alphabetical list -- *"a huge apparently random list of categories"*. So the chooser is now
+    `\core_question\output\question_category_selector`, which is what the question bank's own
+    *Move to* uses: grouped under the bank, indented by the tree, counted, and enhanced into a
+    search-by-name field by `core/form-autocomplete` exactly as `qbank_bulkmove`'s modal enhances
+    the same component. It lives in `core_question` and not in a qbank plugin, so the
+    no-disableable-dependency rule above survives. Its menu is named `selectcategory` and its option
+    values are `"categoryid,contextid"`, which the page parses.
+
+    Core's modal was looked at first and not reused: it binds to the bank's own markup -- a table
+    with `id="categoryquestions"`, checkboxes with `id^="checkq"`, a trigger matching
+    `.bulkactions button[name="move"]` -- reads the selection from the DOM itself, and moves through
+    a web service, so adopting it would have meant imitating another plugin's internal selectors and
+    giving up the plan-and-confirm step. Taking the one component it renders, and keeping our own
+    flow around it, gets the UI without the coupling.
+
+    **Which banks are offered was got wrong once.** The first version listed only the banks of the
+    courses the selection was already in, reasoning that gathering an abandoned type's questions is
+    a job within a course. The author tried it and found the hole: *"In the test I just did, all
+    questions were in one bank and there was no way for me to move them to another bank."* Most
+    courses have one bank, so most of the time the chooser offered nowhere to go. It now asks core
+    -- `question_bank_helper::get_activity_instances_with_shareable_questions()` with
+    `moodle/question:add`, the call `qbank_bulkmove` builds its own bank list from -- so the list is
+    bounded by permission rather than by a rule of ours, and the selection's own bank is listed
+    first. That also retired a rule of our own about what counts as a bank: core's helper returns
+    only activities that publish questions, so the category trees every quiz owned before banks
+    became modules stay out without this code knowing they exist.
+
+    **The cost, which is not hidden.** Every category of every permitted bank goes into one `select`
+    for the autocomplete to filter: 13 banks, 1064 categories and a 149KB page on the development
+    site, as admin. Core never pays that, because its modal holds the current bank and fetches the
+    others over AJAX through `core_question/question_banks_datasource` as the author types. 1064 is
+    fine; a site with hundreds of banks would not be, and the answer then is a second filter or
+    core's lazy datasource, which is the AMD work this deliberately avoided. Left as it is until a
+    site complains.
+
+    **The button says *Move to...*, not *Move to another bank...*,** which is what it said for a day.
+    The destination is a category, and it can be a category of the bank the questions are already
+    in, so naming the bank in the label promised something the verb does not do and hid something it
+    does. The page title and the breadcrumb carried the same implication and changed with it.
+
+    Also worth remembering: `html_writer::select()` wants option groups as a *list of one-entry
+    maps*, ignoring the outer key and reading `key($label)` as the heading, which is the trap the
+    harness note records from 11 December. The first menu here walked straight into it, and the
+    memory is what caught it before a page load did.
+
+    **Withholding a child type's questions is settled, and the reason is the label.** It was raised
+    as an open question -- decision 39's reasoning justifies it for reparenting but not obviously for
+    these two, since deleting a question does not take it off the type its author chose -- and the
+    author settled it on 2 January 2027: *"The instructions say 'With selected' and they're not
+    selected."* The button names the rule. A row with no checkbox is not selected, so no verb acts
+    on it, and that is the whole argument.
+
+    **The manager's Behat tests live in the question type, and that is the rule rather than a gap.**
+    Recorded here because the previous note had it as an omission. The manager is a separate plugin
+    but conceptually a support library for the question type: there is no clean boundary between
+    them -- question editing is the question type's feature built largely out of the manager's
+    component -- and an author sees one thing called CodeRunner. Behat mimics what an author does,
+    so a feature exercising the manager's pages belongs in `qtype_coderunner/tests/behat`, and the
+    manager deliberately has no Behat directory of its own.
+
+    `tests/behat/move_and_delete_questions.feature` is where these two verbs are exercised: eight
+    scenarios over one course, two question banks and five questions -- the listing, the verbs being
+    on the per-question page only, each verb confirmed and each cancelled, the empty selection, and
+    *Select all*. Four runs to green, and three of the four failures were the feature's rather than
+    the code's. Each was avoidable by reading something already in the tree, which is the lesson
+    worth keeping.
+
+    - **Built on the `python3` built-in**, so every scenario died on `require_capability`. A built-in
+      is a *site* prototype, so these pages scope themselves to the site course and ask for the
+      management capability there, which a course teacher has nowhere. A course-scoped type is both
+      the fix and the case the verbs exist for, and `prototype_deletion.feature` had it right
+      already.
+    - **`I follow "Course 1"` clicked the breadcrumb** and landed on the course page -- the
+      faildump's `<title>Course: Course 1` said so at once. The report's course cell holds the
+      *shortname* and wants clicking inside the table, which `prototype_usage_report.feature` has
+      done since December: `I click on "C1" "link" in the "table.table-sm" "css_element"`.
+    - **The autocomplete suggestion needed core's count** (`Category B (2)`), and **Cancel is a link**
+      styled as a button on these confirmation pages, so `I press` found it and could not press it.
+
+    A run is cheap -- 20 seconds of Behat and about three minutes of wall clock including container
+    setup -- with `BEHAT_TAGS=questionverbs`, `BEHAT_PARALLEL=1` and `BEHAT_RERUNS=0`, so that a
+    failure is a failure rather than a retried pass.
+
+    **Select all, and why the page is now paginated.** *Select all* arrived with these verbs, the
+    two report pages never having had it -- it mattered less while a whole course could be ticked
+    with one box. It then ticked every row, which on this site is 2488 checkboxes in one course and
+    3688 in the course decision 39 cites, and the first post carries one `entries[]` field per ticked
+    box against a `max_input_vars` of 5000. Past that PHP drops the surplus *silently*, and a verb
+    would move or delete whichever subset survived and report success.
+
+    Core's question bank turns out to have the very same mechanism -- its bulk delete parses one
+    `q<id>` variable per selected question -- and nothing protects it but pagination:
+    `DEFAULT_QUESTIONS_PER_PAGE` is 100 and the *Show all* link is capped at
+    `MAXIMUM_QUESTIONS_PER_PAGE`, 4000 against the limit's 5000. (Its *move* is immune either way,
+    going by web service with the ids in a JSON body. And the cap is on the generated link only:
+    `qperpage` is read with a bare `optional_param` and never clamped, so core is guarded by
+    convention rather than by a guard.) So the page is paginated the same way, which bounds the post
+    and makes *Select all* mean what it means in the bank -- the rows on this page. The author's
+    view, 2 January 2027: *"I find pagination annoying, but it avoids a very confusing or even
+    disastrous outcome of moving or deleting only some of the selected questions."* Unlike core the
+    parameter is clamped, since here the cap is the protection.
+
 Decision 7, below, is retained for its analysis.
 
 7. **~~Does 6.0 pin attempts to prototype versions?~~** Settled as decision 11: no.
